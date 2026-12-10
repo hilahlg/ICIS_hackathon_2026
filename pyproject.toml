@@ -1,0 +1,22 @@
+[project]
+name = "hackathon-template"
+version = "0.1.0"
+description = "Hackathon starter: PydanticAI agent behind a FastAPI API, plain-JS web UI (workspace root)"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["backend"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]

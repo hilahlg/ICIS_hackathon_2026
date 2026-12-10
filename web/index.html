@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Only this page's own files may run, and it may only talk to itself and the backend.
+     If BACKEND_URL in config.js changes, change connect-src too. -->
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'self'; connect-src 'self' http://127.0.0.1:8000; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+<title>Hackathon Agent</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<!--
+  Web UI. Plain HTML/CSS/JS, no build step. It only talks to the backend over HTTP
+  (BACKEND_URL in config.js). Served by web/serve.py on http://127.0.0.1:8502.
+-->
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">✦</span> Hackathon Agent</div>
+    <button class="btn primary block" id="newChatBtn">＋ &nbsp;New chat</button>
+    <small>Conversations</small>
+    <div class="convlist" id="convList"></div>
+    <div class="sidefooter" id="authBox"></div>
+  </aside>
+  <div class="workspace">
+    <header class="top">
+      <div class="crumb"><strong id="crumb">New chat</strong></div>
+      <div class="toptools">
+        <label class="modelpick">Model <select id="modelSelect"></select></label>
+        <span class="pill" id="statusPill">Connecting…</span>
+      </div>
+    </header>
+    <main class="main" id="main">
+      <div class="chatwindow" id="chatWindow"></div>
+      <div class="attachments" id="attachments"></div>
+      <form class="composer" id="composer">
+        <label class="btn icon" title="Attach files (images, documents, text)">＋
+          <input type="file" id="fileInput" multiple hidden /></label>
+        <textarea id="messageInput" rows="2"
+          placeholder="Message the agent… (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button class="btn primary" type="submit" id="sendBtn">Send ↗</button>
+      </form>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Settings and secrets (only the example is shared)
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.logfire/
+
+# Local test data (may be private or unpublished)
+samples/
+
+# Local databases (chats) and personal Claude Code settings
+*.db
+*.sqlite
+*.sqlite3
+.claude/settings.local.json
+
+# Editor settings (PyCharm, VS Code)
+.idea/
+.vscode/
