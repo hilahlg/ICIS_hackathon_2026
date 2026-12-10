@@ -6,14 +6,14 @@
 <!-- Only this page's own files may run, and it may only talk to itself and the backend.
      If BACKEND_URL in config.js changes, change connect-src too. -->
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'self'; connect-src 'self' http://127.0.0.1:8000; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+  content="default-src 'self'; connect-src 'self' http://127.0.0.1:8100; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
 <title>Hackathon Agent</title>
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 <!--
   Web UI. Plain HTML/CSS/JS, no build step. It only talks to the backend over HTTP
-  (BACKEND_URL in config.js). Served by web/serve.py on http://127.0.0.1:8502.
+  (BACKEND_URL in config.js). Served by web/serve.py on http://127.0.0.1:8602.
 -->
 <div class="app">
   <aside class="sidebar">

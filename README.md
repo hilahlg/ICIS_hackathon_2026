@@ -63,16 +63,16 @@ No Node.js needed.
 ## Run
 
 **Easiest (Windows):** double-click `start.bat`. It starts the backend and the web UI, each in
-its own window, and opens http://127.0.0.1:8502. Close the windows to stop.
+its own window, and opens http://127.0.0.1:8602. Close the windows to stop.
 
 Or by hand, in two terminals:
 
 ```powershell
-uv run agent-backend          # API on http://127.0.0.1:8000 (interactive docs at /docs)
+uv run agent-backend          # API on http://127.0.0.1:8100 (interactive docs at /docs)
 ```
 
 ```powershell
-uv run python web/serve.py    # web UI on http://127.0.0.1:8502
+uv run python web/serve.py    # web UI on http://127.0.0.1:8602
 ```
 
 Both reload on their own: the backend restarts when Python files change; the web UI has caching
@@ -105,7 +105,7 @@ preview tools.
 └── web/                    # chat UI - plain HTML/CSS/JS, no build
     ├── index.html, styles.css, app.js
     ├── config.js           # BACKEND_URL
-    └── serve.py            # static server on http://127.0.0.1:8502
+    └── serve.py            # static server on http://127.0.0.1:8602
 ```
 
 The backend and the UI are separate: the UI only knows `BACKEND_URL` and the HTTP API, so you
@@ -137,7 +137,7 @@ unsupported file, 422 invalid request.
 
 **How sign-in works:** the UI links to the backend's `/auth/login`, which redirects to OpenAI.
 You approve this app by name (`OAUTH_APP_NAME`; you can cap its usage in ChatGPT settings).
-OpenAI redirects to `http://127.0.0.1:8000/auth/callback` (it only accepts `127.0.0.1`), the
+OpenAI redirects to `http://127.0.0.1:8100/auth/callback` (it only accepts `127.0.0.1`), the
 backend stores the tokens in `OAUTH_DIR` and sends the browser back to the UI. Tokens never
 reach the UI and are refreshed automatically. Personal/local use only: offering plan usage in a
 hosted or paid app needs OpenAI's approval. See the

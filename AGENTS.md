@@ -13,7 +13,7 @@ Runs locally (Windows first).
     `auth.py` Sign in with ChatGPT · `api.py` HTTP API · `files.py` uploads · `store.py`
     conversations (SQLite) · `observability.py` tracing · `main.py` app + entry point.
 - `backend/tests/` – pytest, fake models only.
-- `web/` – chat UI: plain HTML/CSS/JS (no build, no Node), served by `web/serve.py` on :8502.
+- `web/` – chat UI: plain HTML/CSS/JS (no build, no Node), served by `web/serve.py` on :8602.
   Talks to the backend **only** via HTTP (`config.js` → `BACKEND_URL`); its origin must be in
   `CORS_ORIGINS`.
 - Root `pyproject.toml` – uv workspace (member: `backend`) + dev tools (pytest, ruff) config.
@@ -22,8 +22,8 @@ Runs locally (Windows first).
 
 ```powershell
 uv sync --all-packages                 # install everything
-uv run agent-backend                   # backend on http://127.0.0.1:8000 (docs at /docs)
-uv run python web/serve.py             # web UI on http://127.0.0.1:8502
+uv run agent-backend                   # backend on http://127.0.0.1:8100 (docs at /docs)
+uv run python web/serve.py             # web UI on http://127.0.0.1:8602
 uv run pytest                          # tests (no API key needed)
 uv run ruff check . ; uv run ruff format .   # lint / format
 ```

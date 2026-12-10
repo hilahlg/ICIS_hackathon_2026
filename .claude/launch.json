@@ -5,13 +5,13 @@
       "name": "backend",
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "agent-backend"],
-      "port": 8000
+      "port": 8100
     },
     {
       "name": "web",
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "python", "web/serve.py"],
-      "port": 8502
+      "port": 8602
     },
     {
       "name": "traces",

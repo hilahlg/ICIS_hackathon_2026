@@ -11,7 +11,7 @@ client = TestClient(app)
 def test_requests_for_other_host_names_are_refused():
     # A website that points its own name at 127.0.0.1 (DNS rebinding) sends its own Host.
     assert client.get("/api/conversations", headers={"Host": "evil.example"}).status_code == 400
-    assert client.get("/health", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+    assert client.get("/health", headers={"Host": "127.0.0.1:8100"}).status_code == 200
 
 
 def test_health():

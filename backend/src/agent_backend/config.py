@@ -50,19 +50,19 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     host: str = "127.0.0.1"
-    port: int = 8000
-    # Origins allowed to call the API from a browser (the web/ UI on :8502, other frontends).
+    port: int = 8100
+    # Origins allowed to call the API from a browser (the web/ UI on :8602, other frontends).
     # Sign-in may also send the browser back to any of these (?return_to=).
     cors_origins: list[str] = [
-        "http://localhost:8502",
-        "http://127.0.0.1:8502",
+        "http://localhost:8602",
+        "http://127.0.0.1:8602",
         "http://localhost:5173",
     ]
     # Host names the API answers to. Anything else is refused, which stops "DNS rebinding"
     # (a website pointing its own name at 127.0.0.1 to get around CORS).
     allowed_hosts: list[str] = ["127.0.0.1", "localhost"]
     # Where the browser is sent back after sign-in, unless ?return_to= says otherwise.
-    frontend_url: str = "http://127.0.0.1:8502"
+    frontend_url: str = "http://127.0.0.1:8602"
 
     @property
     def public_backend_url(self) -> str:

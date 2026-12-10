@@ -24,13 +24,13 @@ def test_status_signed_out(app_settings):
         "required": True,
         "signed_in": False,
         "plan_usage_granted": False,
-        "login_url": "http://127.0.0.1:8000/auth/login",
+        "login_url": "http://127.0.0.1:8100/auth/login",
     }
 
 
 def test_login_redirects_to_openai():
     params = _start_login()
-    assert params["redirect_uri"] == "http://127.0.0.1:8000/auth/callback"
+    assert params["redirect_uri"] == "http://127.0.0.1:8100/auth/callback"
     assert params["agent_name_hint"] == "Hackathon Agent"
     assert params["state"] in auth._pending_flows
 
@@ -47,7 +47,7 @@ def test_callback_success_signs_in(app_settings, monkeypatch):
 
     resp = client.get("/auth/callback", params={"state": state, "code": "the-code"})
     assert resp.status_code == 307
-    assert resp.headers["location"] == "http://127.0.0.1:8502?signed_in=1"
+    assert resp.headers["location"] == "http://127.0.0.1:8602?signed_in=1"
     status = client.get("/auth/status").json()
     assert status["signed_in"] and status["plan_usage_granted"]
 
@@ -61,19 +61,19 @@ def test_callback_success_signs_in(app_settings, monkeypatch):
 def test_callback_error_returns_to_frontend():
     state = _start_login()["state"]
     resp = client.get("/auth/callback", params={"state": state, "error": "access_denied"})
-    assert resp.headers["location"] == "http://127.0.0.1:8502?auth_error=access_denied"
+    assert resp.headers["location"] == "http://127.0.0.1:8602?auth_error=access_denied"
 
 
 def test_login_returns_to_an_allowed_frontend():
-    state = _start_login(return_to="http://localhost:8502/#r=abc")["state"]
+    state = _start_login(return_to="http://localhost:8602/#r=abc")["state"]
     resp = client.get("/auth/callback", params={"state": state, "error": "access_denied"})
-    assert resp.headers["location"] == "http://localhost:8502/?auth_error=access_denied#r=abc"
+    assert resp.headers["location"] == "http://localhost:8602/?auth_error=access_denied#r=abc"
 
 
 def test_login_never_returns_to_other_sites():
     state = _start_login(return_to="https://evil.example/phish")["state"]
     resp = client.get("/auth/callback", params={"state": state, "error": "access_denied"})
-    assert resp.headers["location"].startswith("http://127.0.0.1:8502?")
+    assert resp.headers["location"].startswith("http://127.0.0.1:8602?")
 
 
 def test_callback_unknown_state_rejected():

@@ -1,4 +1,4 @@
-"""Serve the web UI on http://127.0.0.1:8502 (this computer only).
+"""Serve the web UI on http://127.0.0.1:8602 (this computer only).
 
     uv run python web/serve.py
 
@@ -9,7 +9,7 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOST, PORT = "127.0.0.1", 8502
+HOST, PORT = "127.0.0.1", 8602
 
 
 class NoCacheHandler(SimpleHTTPRequestHandler):
