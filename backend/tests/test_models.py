@@ -14,6 +14,22 @@ def test_api_key_model_passes_through(app_settings):
     assert get_model() == "openai:gpt-6.2-sol"
 
 
+def test_ollama_model_is_offered_and_built_without_connecting(app_settings):
+    from agent_backend.main import app
+    from fastapi.testclient import TestClient
+    from pydantic_ai.models.openai import OpenAIChatModel
+
+    app_settings(OLLAMA_BASE_URL="http://ollama:11434/v1")
+    listed = TestClient(app).get("/api/models").json()["models"]
+    assert {"id": "ollama:qwen3:4b", "label": "qwen3:4b · Ollama (local)"} in listed
+
+    model = get_model("ollama:qwen3:4b")  # only builds the client; nothing is sent
+    assert isinstance(model, OpenAIChatModel)
+    assert model.model_name == "qwen3:4b"
+    assert model.base_url.rstrip("/") == "http://ollama:11434/v1"
+    assert not uses_oauth("ollama:qwen3:4b")
+
+
 def test_oauth_not_signed_in(app_settings):
     app_settings(AGENT_MODEL="openai-chatgpt:gpt-6.1-sol")
     assert uses_oauth()

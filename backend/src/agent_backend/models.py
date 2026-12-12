@@ -3,6 +3,8 @@
 
 * "openai-chatgpt:<model>" - OpenAI OAuth: the user signs in through the web app
                              (see auth.py); usage comes from their ChatGPT plan.
+* "ollama:<model>"         - a local Ollama server at OLLAMA_BASE_URL, e.g. "ollama:qwen3:4b".
+                             Nothing connects to it until a model run uses it.
 * anything else            - a plain PydanticAI model string, e.g. "openai:gpt-6.2-sol"
                              with OPENAI_API_KEY, "anthropic:..." with ANTHROPIC_API_KEY.
 
@@ -12,15 +14,21 @@ The user may pick any model in `available_models()`; AGENT_MODEL is the default.
 from functools import lru_cache
 
 from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openai import OpenAIChatModel, OpenAIResponsesModel
+from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.providers.openai_chatgpt import OpenAIChatGPTProvider
 
 from agent_backend.auth import credential_source, load_credentials
 from agent_backend.config import get_settings
 
 OAUTH_PREFIX = "openai-chatgpt:"
-# How each kind of model is paid for, shown next to its name in the app.
-_SOURCES = {OAUTH_PREFIX: "ChatGPT plan", "openai:": "OpenAI API key"}
+OLLAMA_PREFIX = "ollama:"
+# How each kind of model is paid for / where it runs, shown next to its name in the app.
+_SOURCES = {
+    OAUTH_PREFIX: "ChatGPT plan",
+    "openai:": "OpenAI API key",
+    OLLAMA_PREFIX: "Ollama (local)",
+}
 
 
 class NotSignedInError(RuntimeError):
@@ -82,6 +90,9 @@ def _chatgpt_provider() -> OpenAIChatGPTProvider:
 
 @lru_cache
 def _build(name: str) -> Model | str:
+    if name.startswith(OLLAMA_PREFIX):  # building it doesn't connect; a run does
+        provider = OllamaProvider(base_url=get_settings().ollama_base_url)
+        return OpenAIChatModel(name.removeprefix(OLLAMA_PREFIX), provider=provider)
     if not uses_oauth(name):
         return name
     return OpenAIResponsesModel(name.removeprefix(OAUTH_PREFIX), provider=_chatgpt_provider())

@@ -232,6 +232,10 @@ unknown project/issue, 415 unreadable file, 422 invalid request.
 - **Models:** add to `AVAILABLE_MODELS` in `.env`. For another provider:
   `uv add --package agent-backend "pydantic-ai-slim[anthropic]"`, then put its key in `.env`
   (e.g. `ANTHROPIC_API_KEY`) and use `anthropic:<model>`.
+- **Local models (Ollama):** `ollama:<model>` uses an Ollama server at `OLLAMA_BASE_URL`
+  (default `http://ollama:11434/v1`); `ollama:qwen3:4b` is in the model list by default. The app
+  only connects to it when that model is picked and run. A small local model may struggle with
+  the long structured extraction.
 - **Ports:** `PORT` moves the backend; then update `BACKEND_URL` in `web/config.js`, `connect-src`
   in `web/index.html` and the ports in `docker-compose.yml`.
 

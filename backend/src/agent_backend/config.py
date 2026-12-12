@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # Two ways to reach OpenAI:
     #   "openai-chatgpt:gpt-6.1-sol" -> OpenAI OAuth: sign in with ChatGPT in the web app
     #   "openai:gpt-6.2-sol"         -> API key in OPENAI_API_KEY
+    #   "ollama:qwen3:4b"            -> a local Ollama server at OLLAMA_BASE_URL (no key)
     # Other providers: "anthropic:...", "google-gla:..." + that provider's API key env var.
     agent_model: str = "openai-chatgpt:gpt-6.1-sol"
     # Models the user can pick in the app (per chat). AGENT_MODEL is always included, as the
@@ -36,7 +37,10 @@ class Settings(BaseSettings):
         "openai-chatgpt:gpt-6.1-terra",
         "openai-chatgpt:gpt-6.2-sol",
         "openai-chatgpt:gpt-6.2-astra",
+        "ollama:qwen3:4b",
     ]
+    # Local Ollama server (OpenAI-compatible API), for "ollama:<model>" models.
+    ollama_base_url: str = "http://ollama:11434/v1"
 
     # OpenAI OAuth
     oauth_app_name: str = "Hackathon Agent"  # shown to the user on OpenAI's consent page
