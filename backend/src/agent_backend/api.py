@@ -45,7 +45,8 @@ class ProjectCreate(BaseModel):
 
 
 class NotesUpdate(BaseModel):
-    notes: str
+    # Required: the author gives their view on the reviews before working on the issues.
+    notes: str = Field(min_length=1, pattern=r"\S")
 
 
 class ChatRequest(BaseModel):

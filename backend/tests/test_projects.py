@@ -168,6 +168,11 @@ def test_notes_are_saved(fake_models):
     resp = client.put(f"/api/projects/{project_id}/notes", json={"notes": "Sample is fine."})
     assert resp.status_code == 200
     assert get(project_id)["notes"] == "Sample is fine."
+    # the thoughts are required: empty or blank is refused and nothing changes
+    for blank in ["", "   \n "]:
+        resp = client.put(f"/api/projects/{project_id}/notes", json={"notes": blank})
+        assert resp.status_code == 422
+    assert get(project_id)["notes"] == "Sample is fine."
 
 
 def test_agents_use_the_markdown_prompts():
