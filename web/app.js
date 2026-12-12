@@ -230,6 +230,10 @@ function showUpload() {
       <label class="field" style="margin-top:10px">Model that integrates the reviews
         <select id="modelPick" class="select">${modelOptions(state.model)}</select></label>
     </div>
+    <div class="card"><h3>All files at once</h3>
+      <p class="muted">Select the paper and all review reports together. They are sorted by file
+      name (e.g. "AE", "SE", "Reviewer 2", "R3"); check the result below before you start.</p>
+      <input type="file" id="allFiles" multiple accept=".pdf,.docx,.txt,.md" /></div>
     <div class="card"><h3>The paper</h3>
       <input type="file" id="paperFile" accept=".pdf,.docx,.txt,.md" /></div>
     <div class="card"><h3>Review reports</h3>
@@ -255,7 +259,60 @@ function showUpload() {
     const label = role.parentElement.querySelector("[data-label]");
     if (role.value !== "Reviewer" && /^Reviewer \d+$/.test(label.value)) label.value = role.value;
   };
+  $("#allFiles").onchange = (e) => fillFromFiles([...e.target.files]);
   $("#startBtn").onclick = createProject;
+}
+
+// Guess from a file name what it is: the paper, or a report by AE / SE / a reviewer.
+function hasWord(name, word) {
+  return new RegExp(`(^|[^a-z])${word}([^a-z]|$)`, "i").test(name);
+}
+
+function guessFile(name) {
+  const n = name.replace(/\.[^.]+$/, "");
+  if (/paper|manuscript|submission|article/i.test(n)) return { kind: "paper" };
+  if (hasWord(n, "ae") || /associate.?editor/i.test(n)) return { kind: "review", role: "AE" };
+  if (hasWord(n, "se") || /senior.?editor/i.test(n)) return { kind: "review", role: "SE" };
+  const num = n.match(/(?:reviewer|referee|review|r)[ _-]?(\d+)/i);
+  if (num || /review|referee|report|comment|decision/i.test(n)) {
+    return { kind: "review", role: "Reviewer", number: num && Number(num[1]) };
+  }
+  return { kind: "unknown" };
+}
+
+function setFile(input, file) {
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+}
+
+// Put the chosen files in the form: one paper, one row per report (the user can still fix it).
+function fillFromFiles(files) {
+  if (!files.length) return;
+  const guesses = files.map((f) => ({ file: f, ...guessFile(f.name) }));
+  const paper = guesses.find((g) => g.kind === "paper") || guesses.find((g) => g.kind === "unknown");
+  const reports = guesses.filter((g) => g !== paper)
+    .map((g) => (g.kind === "unknown" ? { ...g, role: "Reviewer" } : g));
+  if (reports.length > MAX_REVIEWS) return toast(`At most ${MAX_REVIEWS} reports`);
+  if (paper) setFile($("#paperFile"), paper.file);
+
+  const rows = $("#reviewRows");
+  rows.innerHTML = "";
+  const used = new Set();
+  let next = Math.max(0, ...reports.map((r) => r.number || 0)) + 1; // for unnumbered reviewers
+  for (const r of reports) {
+    const base = r.role !== "Reviewer" ? r.role : `Reviewer ${r.number || next++}`;
+    let label = base;
+    for (let k = 2; used.has(label); k++) label = `${base} (${k})`; // labels must be unique
+    used.add(label);
+    rows.insertAdjacentHTML("beforeend", reviewRow(1));
+    const row = rows.lastElementChild;
+    row.querySelector("[data-role]").value = r.role;
+    row.querySelector("[data-label]").value = label;
+    setFile(row.querySelector("[data-file]"), r.file);
+  }
+  if (!reports.length) rows.innerHTML = reviewRow(1);
+  toast(`${paper ? `Paper: ${paper.file.name}. ` : "No paper found - choose it below. "}${reports.length} report(s). Check the roles below.`);
 }
 
 async function fileData(input) {

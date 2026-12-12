@@ -93,8 +93,9 @@ build step, no Node). Keep it simple: small modules, no frameworks beyond these.
 ## How it works
 
 1. **Upload** the paper and the reports (PDF, Word or text), mark each report as AE, SE or
-   Reviewer, and choose the model. The backend extracts the text and splits each report into
-   paragraphs. In a PDF, a short line ends a paragraph and repeated page headers are dropped.
+   Reviewer, and choose the model. Or pick all files at once: the app sorts them by file name
+   (paper, AE, SE, Reviewer 1, ...) for you to check. The backend extracts the text and splits
+   each report into paragraphs. In a PDF, a short line ends a paragraph and repeated page headers are dropped.
 2. **In the background**, the extractor agent integrates the reports into issues. A progress bar
    shows the stage, the time elapsed and left, and how many issues it has found so far. The time
    estimate learns from earlier runs. Each issue has:
