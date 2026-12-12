@@ -128,8 +128,6 @@ publishing:
 - **Evaluation.** Study the tool with authors of real R&Rs: response quality, time, learning,
   over-reliance and editors' judgements, compared with working without AI or with an "AI
   first" assistant.
-- **Fully local use.** Test and tune small local models, so that confidential manuscripts
-  never leave the author's machine.
 ## Technical overview
 
 Built on a [PydanticAI](https://ai.pydantic.dev) backend (FastAPI) and a plain HTML/CSS/JS UI (no
