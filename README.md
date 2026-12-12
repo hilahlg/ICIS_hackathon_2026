@@ -18,6 +18,9 @@ reviewer wants, and how to answer them paragraph by paragraph. The R&R Assistant
   for word against the original report; ones that fail are flagged.
 - **Shows overlap.** When one review paragraph feeds several issues, they link to each other,
   so one answer can cover them all.
+- **Asks for the author's view right away.** While the agent works, the author writes down
+  their overall thoughts on the reviews: what matters, what they disagree with. Every issue
+  chat takes these thoughts into account.
 - **Puts the author in charge.** There is no automatic ranking. Authors tick the issues they
   want to tackle first, and mark them resolved when done.
 - **Makes the author think first.** Each issue has its own chat that starts empty. The author
@@ -105,10 +108,11 @@ build step, no Node). Keep it simple: small modules, no frameworks beyond these.
      cover them all.
 
    Every highlight is checked against its paragraph; ones not found word for word are flagged.
-3. **You decide what comes first.** Tick "Tackle first" on issues and they appear in the
+3. **Meanwhile you write your thoughts** on the reviews in a text box. The issue chats use them.
+4. **You decide what comes first.** Tick "Tackle first" on issues and they appear in the
    **Tackle first** tab, in the order you ticked them. Untick any time. Mark issues
    **Resolved** when they are done.
-4. **Each issue has its own chat**, empty at the start, with its own model picker. You write
+5. **Each issue has its own chat**, empty at the start, with its own model picker. You write
    your take first. The coach agent then tells you whether you read the reviewers correctly and
    gives its own view. It challenges your plan and asks which parts of its view you find
    irrelevant or especially important. From then on it keeps challenging you.
@@ -190,7 +194,7 @@ Data is stored in `~/.hackathon-agent/`, outside the repo.
   Limits: up to 10 reports, 10 MB per file, labels must be unique. Returns the project with
   status `"extracting"`.
 - `GET /api/projects` (newest first) · `GET /api/projects/{id}`: returns `status`
-  (`extracting` → `ready`, or `error` with `error`), `progress`, `sections`, `reviews`
+  (`extracting` → `ready`, or `error` with `error`), `progress`, `sections`, `notes`, `reviews`
   and `issues`. Poll while the status is `extracting`.
   - `progress` has `stage` (1-3), `stage_label`, `stage_labels`, `started_at`,
     `estimate_seconds`, `issues_found` (so far), and `seconds` (actual duration, once ready).
@@ -202,6 +206,7 @@ Data is stored in `~/.hackathon-agent/`, outside the repo.
 - `PATCH /api/projects/{id}/issues/{issue_id}` `{"focus": true|false, "resolved": true|false}`
   (either one): ticks or unticks "tackle first", or resolves or reopens the issue. Returns the
   issue.
+- `PUT /api/projects/{id}/notes` `{"notes": "..."}`: saves your thoughts on the reviews.
 - `DELETE /api/projects/{id}`: deletes the project and its chats.
 - `GET /api/projects/{id}/issues/{issue_id}/chat` → `[{"role", "content"}]` (empty at first).
 - `POST /api/projects/{id}/issues/{issue_id}/chat/stream` `{"message", "model": null}`: streams

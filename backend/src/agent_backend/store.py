@@ -1,6 +1,6 @@
 """Storage: one local SQLite file, so projects and chats survive backend restarts.
 
-* projects      - one R&R project: paper text, review reports, extracted issues.
+* projects      - one R&R project: paper text, review reports, author notes, extracted issues.
                   Lists/dicts are stored as JSON.
 * conversations - each issue's chat: the full PydanticAI message history (JSON), keyed by
                   "<project id>:<issue id>".
