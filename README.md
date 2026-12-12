@@ -1,12 +1,92 @@
 # R&R Assistant
 
-Helps authors work through a **revise and resubmit**. Upload your paper and its review reports
-(AE, SE, reviewers). An agent integrates the reports into issues, by section of the paper. Then you
-work through each issue in its own chat, where you think first and the AI challenges you.
+An AI partner for the hardest part of publishing: answering a **revise and resubmit (R&R)**.
+It helps authors understand what the reviewers really ask for and think it through, without
+the AI thinking for them.
+
+## What the tool does
+
+An R&R typically brings three to five reports (AE/SE and reviewers) and dozens of overlapping
+comments. The author must work out which comments are really the same concern, what each
+reviewer wants, and how to answer them paragraph by paragraph. The R&R Assistant:
+
+- **Integrates the reviews into issues.** An agent reads the paper and all the reports. It
+  groups the comments into coherent issues, by section of the paper plus an "Overarching" tab,
+  each with an ID, a summary and a severity.
+- **Keeps the reviewers' words intact.** Every issue shows the *whole* review paragraphs it
+  comes from, never cut, with the relevant words highlighted. Every highlight is checked word
+  for word against the original report; ones that fail are flagged.
+- **Shows overlap.** When one review paragraph feeds several issues, they link to each other,
+  so one answer can cover them all.
+- **Puts the author in charge.** There is no automatic ranking. Authors tick the issues they
+  want to tackle first, and mark them resolved when done.
+- **Makes the author think first.** Each issue has its own chat that starts empty. The author
+  writes their own reading and plan first. Only then does the AI say whether they read the
+  reviewers correctly, give its own view, challenge the plan, and ask what in its view is
+  irrelevant or particularly important.
+- **Runs locally and is model-agnostic.** The paper and reviews stay on the author's machine,
+  apart from the calls to the chosen model, which can be picked per project and per chat.
+
+## Why it matters for research
+
+Peer review is how science corrects itself, but the R&R stage is costly and largely invisible.
+Authors spend weeks decoding long, overlapping and sometimes contradictory reports. Junior
+researchers and non-native speakers carry an extra burden. Responses can miss what a reviewer
+actually meant, which costs another round.
+
+Generative AI could make this faster, but it brings a risk: if the AI writes the response,
+authors outsource the very thinking that review is meant to provoke. That leads to automation
+bias, deskilling and generic answers. This tool takes the opposite design stance: **AI as a
+critical sparring partner, not a ghostwriter.** It structures the problem and keeps the
+reviewers' verbatim words in view. The author always commits to their own view before the AI
+offers one, and the AI then challenges that view.
+
+## Research potential
+
+The tool is also an instrument for research on human-AI collaboration and on scholarly
+publishing:
+
+- **Human-AI collaboration and critical thinking.** It enables experiments on "think first,
+  then AI" designs versus "AI first" designs. Outcomes include response quality, author
+  learning, over-reliance and sense of ownership.
+- **Design science.** It is an artifact with explicit design principles: verbatim grounding,
+  human-first turn-taking, author-controlled prioritization and transparent provenance. These
+  principles can be evaluated and refined in field use.
+- **Understanding peer review.** Integrated issues across reports make it possible to study
+  reviewer agreement and overlap. They also show how editors' (AE/SE) concerns relate to
+  reviewers', and which kinds of concerns authors prioritize or resolve.
+- **Equity in publishing.** It can be used to test whether structured, critical AI support
+  narrows the gap for early-career and non-native-English authors.
+- **Process data.** Ticks, resolutions and chats are a fine-grained trace of how authors work
+  through reviews. This is a rarely observable process; with consent, it could be analysed.
+
+## Limitations
+
+- **The integration is only as good as the model.** The agent can miss a comment, merge two
+  distinct concerns or split one. Severity and section assignments are the model's
+  judgement. Authors should still read the full reports.
+- **Paragraph splitting is heuristic for PDFs.** In a PDF, a short line marks the end of a
+  paragraph, and repeated page headers are dropped. Unusual layouts can merge or split
+  paragraphs. Word and text files are more reliable. Scanned PDFs (images) are not supported.
+- **Verbatim checks cover the reviews, not the AI's reasoning.** The chat's own claims, and
+  any quotes it makes in the chat, are not verified automatically.
+- **The paper text is capped** at 200,000 characters per model call. Very long papers or
+  appendices may be cut.
+- **It takes time and model access.** Integrating a full R&R takes a few minutes, and it
+  needs an API key or a ChatGPT sign-in. The sign-in is meant for personal, local use only.
+- **It is a single-user, local prototype.** There are no co-author accounts, no shared
+  editing, and no export of a response letter yet.
+- **It is not evaluated yet.** Its effect on response quality, learning or review outcomes
+  has not been studied. Model output can be wrong or confident without basis; the author
+  remains responsible for every answer.
+- **Privacy.** Manuscripts and reviews are confidential. They are stored only on the author's
+  machine, but they are sent to the model provider chosen. Check that this is acceptable for
+  the journal and the co-authors.
+
+## Technical overview
 
 Built on a [PydanticAI](https://ai.pydantic.dev) backend (FastAPI) and a plain HTML/CSS/JS UI (no
 build step, no Node). Keep it simple: small modules, no frameworks beyond these.
-
 ## How it works
 
 1. **Upload** the paper and the reports (PDF, Word or text), mark each report as AE, SE or
