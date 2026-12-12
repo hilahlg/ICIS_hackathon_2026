@@ -68,6 +68,7 @@ class Source(BaseModel):
     passage: str  # the whole paragraph of the report
     highlight: str  # the words of the paragraph that belong to this issue
     verified: bool  # highlight found word for word in the paragraph
+    also_in: list[int] = []  # ids of the other issues that quote the same paragraph
 
 
 class Issue(BaseModel):
@@ -167,11 +168,16 @@ def _project(project_id: str) -> dict:
     return project
 
 
-def _detail(project: dict) -> ProjectDetail:
+def _issues(project: dict) -> list[Issue]:
     chats = store.chat_ids(project["id"])
-    issues = [
-        Issue(**i, chat_started=f"{project['id']}:{i['id']}" in chats) for i in project["issues"]
+    return [
+        Issue(**i, chat_started=f"{project['id']}:{i['id']}" in chats)
+        for i in projects.link_shared_paragraphs(project["issues"])
     ]
+
+
+def _detail(project: dict) -> ProjectDetail:
+    issues = _issues(project)
     return ProjectDetail(
         **{k: v for k, v in project.items() if k not in {"issues", "paper_text"}}, issues=issues
     )
@@ -226,11 +232,9 @@ async def get_project(project_id: str) -> ProjectDetail:
 async def update_issue(project_id: str, issue_id: int, req: IssueUpdate) -> Issue:
     """Mark an issue to tackle first (`focus`) and/or as resolved."""
     _project(project_id)
-    issue = projects.update_issue(project_id, issue_id, focus=req.focus, resolved=req.resolved)
-    if issue is None:
+    if projects.update_issue(project_id, issue_id, focus=req.focus, resolved=req.resolved) is None:
         raise HTTPException(status_code=404, detail="Issue not found")
-    chats = store.chat_ids(project_id)
-    return Issue(**issue, chat_started=f"{project_id}:{issue_id}" in chats)
+    return next(i for i in _issues(_project(project_id)) if i.id == issue_id)
 
 
 @router.delete("/api/projects/{project_id}", status_code=204)

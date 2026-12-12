@@ -116,7 +116,8 @@ Data is stored in `~/.hackathon-agent/`, outside the repo.
   - Each issue has `id` (stable), `title`, `summary`, `section`, `severity`, `sources`,
     `resolved`, `focused_at` (when ticked "tackle first", else null) and `chat_started`.
   - Each source has `report`, `role`, `paragraph` (number), `passage` (the whole paragraph),
-    `highlight` (the words that belong to the issue) and `verified`.
+    `highlight` (the words that belong to the issue), `verified`, and `also_in` (ids of the
+    other issues that quote the same paragraph).
 - `PATCH /api/projects/{id}/issues/{issue_id}` `{"focus": true|false, "resolved": true|false}`
   (either one): ticks or unticks "tackle first", or resolves or reopens the issue. Returns the
   issue.

@@ -151,6 +151,30 @@ async def process(project_id: str) -> None:
 # --- Issue state ---------------------------------------------------------------------------
 
 
+def link_shared_paragraphs(issues: list[dict]) -> list[dict]:
+    """Copies of the issues where every source has `also_in`: the ids of the OTHER issues that
+    quote the same review paragraph, so the author sees that one answer touches several issues."""
+    users: dict[tuple[str, str], list[int]] = {}
+    for issue in issues:
+        for s in issue["sources"]:
+            ids = users.setdefault((s["report"], s["passage"]), [])
+            if s["passage"] and issue["id"] not in ids:
+                ids.append(issue["id"])
+    return [
+        {
+            **issue,
+            "sources": [
+                {
+                    **s,
+                    "also_in": [n for n in users[(s["report"], s["passage"])] if n != issue["id"]],
+                }
+                for s in issue["sources"]
+            ],
+        }
+        for issue in issues
+    ]
+
+
 def update_issue(
     project_id: str, issue_id: int, focus: bool | None, resolved: bool | None
 ) -> dict | None:

@@ -124,6 +124,18 @@ def test_upload_extracts_issues_with_whole_paragraphs(fake_models):
     ]
 
 
+def test_shared_paragraphs_link_their_issues(fake_models):
+    project_id = upload()["id"]
+    sample, framing = get(project_id)["issues"]
+    # Reviewer 1's paragraph 2 feeds both issues; the AE paragraph only the first
+    assert [s["also_in"] for s in sample["sources"]] == [[], [2]]
+    # the unfound highlight has no paragraph, so it links to nothing
+    assert [s["also_in"] for s in framing["sources"]] == [[1], []]
+    # the PATCH answer carries the links too
+    patched = client.patch(f"/api/projects/{project_id}/issues/2", json={"focus": True}).json()
+    assert patched["sources"][0]["also_in"] == [1]
+
+
 def test_time_estimate_learns_from_earlier_projects(monkeypatch):
     from agent_backend import projects, store
 
