@@ -408,7 +408,6 @@ function renderProject() {
       <div class="meta">${reportBadges(i)}
         ${state.tab === FOCUS ? `<span class="badge">${esc(i.section)}</span>` : ""}
         <span class="badge" title="Severity, 1 (minor) to 5 (could sink the paper)">severity ${i.severity}/5</span>
-        ${linkedIssues(i) ? `<span class="badge linked" title="Shares review paragraphs with other issues">↔ ${linkedIssues(i)} linked</span>` : ""}
         ${i.resolved ? '<span class="badge less">✓ resolved</span>' : i.chat_started ? '<span class="badge warn">chat started</span>' : ""}
       </div></div>`).join("")
     : `<div class="empty">${empty}</div>`;
@@ -497,10 +496,6 @@ function alsoIn(source) {
     return `<button class="link" data-goto="${id}" title="${esc(other?.title || "")}">Issue ${id}</button>`;
   }).join(", ");
   return `<div class="alsoin">↔ This paragraph is also in ${links}</div>`;
-}
-
-function linkedIssues(issue) {
-  return new Set(issue.sources.flatMap((s) => s.also_in || [])).size;
 }
 
 // Open another issue: in its own tab, unless it is in the "Tackle first" tab we are on.
