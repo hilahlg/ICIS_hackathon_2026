@@ -20,8 +20,9 @@ build step, no Node). Keep it simple: small modules, no frameworks beyond these.
    - its section: one tab per section of the paper, plus an **Overarching** tab;
    - a severity (1-5);
    - its sources: **whole review paragraphs**, never cut. Authors answer reviews paragraph by
-     paragraph. The words that belong to this issue are highlighted, and one paragraph can
-     feed several issues.
+     paragraph. The words that belong to this issue are highlighted. One paragraph can feed
+     several issues: it then links to the others ("also in Issue 4, Issue 8") and the issue
+     cards show how many issues they are linked to, so one answer can cover them all.
 
    Every highlight is checked against its paragraph; ones not found word for word are flagged.
 3. **You decide what comes first.** Tick "Tackle first" on issues and they appear in the

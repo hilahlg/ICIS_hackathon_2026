@@ -408,6 +408,7 @@ function renderProject() {
       <div class="meta">${reportBadges(i)}
         ${state.tab === FOCUS ? `<span class="badge">${esc(i.section)}</span>` : ""}
         <span class="badge" title="Severity, 1 (minor) to 5 (could sink the paper)">severity ${i.severity}/5</span>
+        ${linkedIssues(i) ? `<span class="badge linked" title="Shares review paragraphs with other issues">↔ ${linkedIssues(i)} linked</span>` : ""}
         ${i.resolved ? '<span class="badge less">✓ resolved</span>' : i.chat_started ? '<span class="badge warn">chat started</span>' : ""}
       </div></div>`).join("")
     : `<div class="empty">${empty}</div>`;
@@ -420,6 +421,8 @@ $("#main").addEventListener("click", (e) => {
   if (e.target.closest(".tick")) return; // the label around the checkbox
   const resolve = e.target.closest("[data-resolve]");
   if (resolve) return setIssue(Number(resolve.dataset.resolve), { resolved: resolve.dataset.to === "1" });
+  const go = e.target.closest("[data-goto]");
+  if (go) return state.sending ? undefined : goToIssue(Number(go.dataset.goto));
   const tab = e.target.closest("[data-tab]");
   const issue = e.target.closest("[data-issue]");
   if (tab) { state.tab = tab.dataset.tab; renderProject(); }
@@ -483,7 +486,30 @@ function renderIssueInfo() {
     ${i.sources.map((s) => `<div class="quote ${s.role === "Reviewer" ? "" : "editor"}">
       <div class="who"><span class="badge ${s.role === "Reviewer" ? "" : "editor"}">${esc(s.report)}</span>
         ${s.paragraph ? `<span class="muted">paragraph ${s.paragraph}</span>` : ""}${s.verified ? "" : unverified}</div>
-      ${highlighted(s.passage, s.highlight)}</div>`).join("")}`;
+      ${highlighted(s.passage, s.highlight)}${alsoIn(s)}</div>`).join("")}`;
+}
+
+// A paragraph that feeds several issues: link to the others, so one answer can cover them all.
+function alsoIn(source) {
+  if (!source.also_in?.length) return "";
+  const links = source.also_in.map((id) => {
+    const other = state.project.issues.find((i) => i.id === id);
+    return `<button class="link" data-goto="${id}" title="${esc(other?.title || "")}">Issue ${id}</button>`;
+  }).join(", ");
+  return `<div class="alsoin">↔ This paragraph is also in ${links}</div>`;
+}
+
+function linkedIssues(issue) {
+  return new Set(issue.sources.flatMap((s) => s.also_in || [])).size;
+}
+
+// Open another issue: in its own tab, unless it is in the "Tackle first" tab we are on.
+function goToIssue(id) {
+  const issue = state.project.issues.find((i) => i.id === id);
+  if (!issue) return;
+  if (!(state.tab === FOCUS && issue.focused_at)) state.tab = issue.section;
+  openIssue(id);
+  document.querySelector(`.issue[data-issue="${id}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 async function openIssue(id) {
