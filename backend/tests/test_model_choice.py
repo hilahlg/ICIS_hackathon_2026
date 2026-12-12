@@ -1,10 +1,10 @@
-"""Choosing the model per chat - fake models only, no real LLM."""
+"""Choosing the model - fake models only, no real LLM."""
 
 import asyncio
 
 import pytest
 from agent_backend import api, models
-from agent_backend.agent import agent
+from agent_backend.agents import coach, extractor
 from agent_backend.auth import credential_source
 from agent_backend.main import app
 from fastapi.testclient import TestClient
@@ -12,6 +12,7 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel
 
 from tests.helpers import make_credentials
+from tests.test_projects import EXTRACTION, structured, upload
 
 client = TestClient(app)
 CHOICES = '["test", "openai:gpt-other"]'
@@ -19,7 +20,7 @@ CHOICES = '["test", "openai:gpt-other"]'
 
 @pytest.fixture
 def used_models(monkeypatch):
-    """Record which model names the chat asks for (TestModel still answers)."""
+    """Record which model names the issue chat asks for (TestModel still answers)."""
     names = []
 
     def fake_get_model(name=None):
@@ -47,16 +48,19 @@ def test_unknown_model_is_refused(app_settings):
     app_settings(AVAILABLE_MODELS=CHOICES)
     with pytest.raises(models.UnknownModelError):
         models.get_model("openai:not-in-the-list")
-    resp = client.post("/api/chat", json={"message": "hi", "model": "openai:not-in-the-list"})
-    assert resp.status_code == 400
 
 
-def test_chat_uses_the_chosen_model_or_the_default(app_settings, used_models):
+def test_project_keeps_its_model_and_chat_may_choose_another(app_settings, used_models):
     app_settings(AVAILABLE_MODELS=CHOICES)
-    client.post("/api/chat", json={"message": "hi"})
-    client.post("/api/chat", json={"message": "hi", "model": "openai:gpt-other"})
-    client.post("/api/chat/stream", json={"message": "hi", "model": "openai:gpt-other"})
-    assert used_models == ["test", "openai:gpt-other", "openai:gpt-other"]
+    with extractor.override(model=structured(EXTRACTION)):
+        project = upload(model="openai:gpt-other")
+    assert project["model"] == "openai:gpt-other"
+    url = f"/api/projects/{project['id']}/issues/1/chat/stream"
+    with coach.override(model=TestModel(custom_output_text="ok")):
+        client.post(url, json={"message": "hi"})
+        client.post(url, json={"message": "hi", "model": "test"})
+    # checked at upload, then the project's model, then the one chosen for the chat
+    assert used_models == ["openai:gpt-other", "openai:gpt-other", "test"]
 
 
 def test_chatgpt_models_share_one_provider(app_settings):
@@ -77,9 +81,3 @@ def test_sign_in_is_offered_when_any_model_needs_it(app_settings):
     assert client.get("/auth/status").json()["required"] is False
     app_settings(AVAILABLE_MODELS='["openai-chatgpt:gpt-6.1-sol"]')
     assert client.get("/auth/status").json()["required"] is True
-
-
-def test_agent_override_still_wins_in_tests():
-    # Tests swap the model with agent.override(); the chosen model name doesn't matter then.
-    with agent.override(model=TestModel(custom_output_text="overridden")):
-        assert client.post("/api/chat", json={"message": "hi"}).json()["reply"] == "overridden"

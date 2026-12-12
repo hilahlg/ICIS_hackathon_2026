@@ -1,0 +1,30 @@
+/* All colors of the app, in one place. Change them here to re-theme the UI;
+   styles.css only uses these variables. */
+:root {
+  /* Brand */
+  --color-primary: #3f51b5;         /* main actions, links, active tab */
+  --color-primary-dark: #303f9f;    /* hover on primary */
+  --color-primary-light: #e8eaf6;   /* selected items, the author's chat bubbles */
+  --color-secondary: #00897b;       /* secondary accents: editor (AE/SE) badges */
+  --color-secondary-light: #e0f2f1;
+
+  /* Surfaces and text */
+  --color-bg: #f5f6fa;              /* page background */
+  --color-surface: #ffffff;         /* cards, panels */
+  --color-border: #e1e4ed;
+  --color-text: #1f2937;
+  --color-muted: #6b7280;           /* secondary text */
+  --color-nav: #1a2238;             /* sidebar */
+  --color-nav-hover: #2a3452;
+  --color-nav-text: #c7cde0;
+
+  /* Meaning */
+  --color-success: #2e7d32;
+  --color-success-light: #e8f5e9;
+  --color-warning: #b26a00;         /* unverified quotes, work in progress */
+  --color-warning-light: #fff4e0;
+  --color-danger: #c62828;
+  --color-danger-light: #fdecea;
+  --color-highlight: #fff176;       /* the highlighted part of a reviewer's passage */
+  --color-quote-bg: #f8f9fc;        /* verbatim quotes */
+}

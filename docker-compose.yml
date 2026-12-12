@@ -1,0 +1,31 @@
+# docker compose up --build   -> web UI on http://127.0.0.1:8602, backend on :8100
+# Ports are published on 127.0.0.1 only (this computer). Sign in with ChatGPT works because the
+# backend is reached at http://127.0.0.1:8100, the only redirect address OpenAI accepts.
+services:
+  backend:
+    build: .
+    command: agent-backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      OAUTH_DIR: /data
+      CONVERSATIONS_DB: /data/conversations.db
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - data:/data  # sign-in tokens and the database survive restarts
+
+  web:
+    build: .
+    command: python web/serve.py
+    environment:
+      WEB_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8602:8602"
+    depends_on:
+      - backend
+
+volumes:
+  data:

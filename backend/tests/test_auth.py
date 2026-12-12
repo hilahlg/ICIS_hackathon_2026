@@ -81,7 +81,9 @@ def test_callback_unknown_state_rejected():
     assert resp.status_code == 400
 
 
-def test_chat_requires_sign_in(app_settings):
+def test_upload_requires_sign_in(app_settings):
     app_settings(AGENT_MODEL="openai-chatgpt:gpt-6.1-sol")
-    resp = client.post("/api/chat", json={"message": "hi"})
+    doc = {"filename": "a.txt", "data": "aGk="}
+    review = {**doc, "role": "Reviewer", "label": "R1"}
+    resp = client.post("/api/projects", json={"paper": doc, "reviews": [review]})
     assert resp.status_code == 401

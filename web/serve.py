@@ -6,10 +6,12 @@ Plain static files, no build step. Caching is off, so edits show up on reload.
 """
 
 import functools
+import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOST, PORT = "127.0.0.1", 8602
+# WEB_HOST=0.0.0.0 in Docker (docker-compose.yml still publishes it on 127.0.0.1 only).
+HOST, PORT = os.environ.get("WEB_HOST", "127.0.0.1"), 8602
 
 
 class NoCacheHandler(SimpleHTTPRequestHandler):

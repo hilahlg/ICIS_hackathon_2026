@@ -1,30 +1,23 @@
 """HTTP API. This is the only contract the frontend depends on.
 
-Add new endpoints here (or in a new router module included in main.py), with pydantic
-request/response models. Changing these models is an API change: update web/ in the same change.
+Changing these request/response models is an API change: update web/ and the README "API"
+section in the same change.
 """
 
 import json
 import logging
 import uuid
 from collections.abc import AsyncIterator
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from pydantic_ai import AgentRunResultEvent
-from pydantic_ai.messages import (
-    FunctionToolCallEvent,
-    ModelMessage,
-    PartDeltaEvent,
-    PartStartEvent,
-    TextPart,
-    TextPartDelta,
-    UserContent,
-)
+from pydantic_ai.messages import PartDeltaEvent, PartStartEvent, TextPart, TextPartDelta
 
-from agent_backend import files, models, store
-from agent_backend.agent import agent
+from agent_backend import documents, models, projects, store
+from agent_backend.agents import IssueContext, coach
 from agent_backend.models import NotSignedInError, UnknownModelError, get_model, uses_oauth
 
 logger = logging.getLogger(__name__)
@@ -34,45 +27,82 @@ router = APIRouter()
 # --- Models (request/response bodies) ------------------------------------------------------
 
 
-class Attachment(BaseModel):
+class UploadedFile(BaseModel):
     filename: str = Field(min_length=1)
-    media_type: str | None = None  # guessed from the filename when missing
     data: str  # file bytes, base64-encoded
 
 
+class ReviewUpload(UploadedFile):
+    role: Literal["AE", "SE", "Reviewer"]
+    label: str = Field(min_length=1)  # e.g. "Reviewer 1", "AE"; unique per project
+
+
+class ProjectCreate(BaseModel):
+    title: str = ""
+    model: str | None = None  # one of GET /api/models; empty: the default
+    paper: UploadedFile
+    reviews: list[ReviewUpload] = Field(min_length=1, max_length=documents.MAX_REVIEWS)
+
+
+class NotesUpdate(BaseModel):
+    notes: str
+
+
 class ChatRequest(BaseModel):
-    message: str = ""
-    conversation_id: str | None = None  # empty: start a new conversation
-    model: str | None = None  # one of GET /api/models; empty: the default (AGENT_MODEL)
-    attachments: list[Attachment] = Field(default_factory=list, max_length=files.MAX_FILES)
-
-    @model_validator(mode="after")
-    def _not_empty(self) -> "ChatRequest":
-        if not self.message.strip() and not self.attachments:
-            raise ValueError("Send a message, a file, or both")
-        return self
+    message: str = Field(min_length=1)
+    model: str | None = None
 
 
-class ChatResponse(BaseModel):
-    conversation_id: str
-    reply: str
-
-
-class ConversationSummary(BaseModel):
-    conversation_id: str
+class ProjectSummary(BaseModel):
+    id: str
     title: str
+    status: str  # "extracting" | "ranking" | "ready" | "error"
     created_at: str
-    updated_at: str
+
+
+class Source(BaseModel):
+    report: str  # review label, e.g. "Reviewer 1"
+    role: str  # "AE" | "SE" | "Reviewer"
+    passage: str  # verbatim passage of the report
+    highlight: str  # the part of the passage that belongs to this issue
+    verified: bool  # passage found verbatim in the report
+
+
+class Issue(BaseModel):
+    id: int
+    title: str
+    summary: str
+    section: str  # one of the project's sections, or "Overarching"
+    severity: int  # 1-5
+    sources: list[Source]
+    paper_quote: str
+    paper_quote_verified: bool
+    author_view: str | None  # "more" | "less" | None
+    author_note: str
+    score: float = 0
+    rank: int = 0  # 1 = most important
+    chat_started: bool = False
+
+
+class ReviewInfo(BaseModel):
+    label: str
+    role: str
+    filename: str
+
+
+class ProjectDetail(ProjectSummary):
+    error: str
+    model: str
+    paper_name: str
+    reviews: list[ReviewInfo]
+    notes: str
+    sections: list[str]  # tabs; "Overarching" comes in addition
+    issues: list[Issue]
 
 
 class ChatTurn(BaseModel):
     role: str  # "user" | "assistant"
     content: str
-    attachments: list[str] = []  # filenames of files sent with this message
-
-
-class ConversationDetail(ConversationSummary):
-    messages: list[ChatTurn]
 
 
 class ModelOption(BaseModel):
@@ -83,15 +113,6 @@ class ModelOption(BaseModel):
 class ModelList(BaseModel):
     default: str
     models: list[ModelOption]
-
-
-def _summary(info: store.ConversationInfo) -> ConversationSummary:
-    return ConversationSummary(
-        conversation_id=info.id,
-        title=info.title,
-        created_at=info.created_at,
-        updated_at=info.updated_at,
-    )
 
 
 # --- Status + models -----------------------------------------------------------------------
@@ -108,7 +129,7 @@ async def health() -> dict[str, str]:
 
 @router.get("/api/models", response_model=ModelList)
 async def list_models() -> ModelList:
-    """The models the user can choose for a chat (AVAILABLE_MODELS; AGENT_MODEL first)."""
+    """The models the user can choose (AVAILABLE_MODELS; AGENT_MODEL first)."""
     return ModelList(
         default=models.default_model(),
         models=[ModelOption(id=m, label=models.label(m)) for m in models.available_models()],
@@ -125,55 +146,130 @@ def _model(name: str | None = None):
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-# --- Chat ----------------------------------------------------------------------------------
+# --- Projects ------------------------------------------------------------------------------
 
 
-def _build_prompt(req: ChatRequest) -> str | list[UserContent]:
-    """Plain text, or the text followed by the attached files (HTTP 415 for unsupported ones)."""
-    if not req.attachments:
-        return req.message
-    content: list[UserContent] = [req.message] if req.message.strip() else []
+def _project(project_id: str) -> dict:
+    project = store.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def _detail(project: dict) -> ProjectDetail:
+    chats = store.chat_ids(project["id"])
+    issues = [
+        Issue(**i, chat_started=f"{project['id']}:{i['id']}" in chats) for i in project["issues"]
+    ]
+    return ProjectDetail(
+        **{k: v for k, v in project.items() if k not in {"issues", "paper_text"}},
+        issues=sorted(issues, key=lambda i: i.rank),
+    )
+
+
+def _text(file: UploadedFile) -> str:
     try:
-        for att in req.attachments:
-            content.append(files.to_prompt_content(att.filename, att.media_type, att.data))
-    except files.UnsupportedFileError as exc:
+        return documents.extract_text(file.filename, file.data)
+    except documents.UnsupportedFileError as exc:
         raise HTTPException(status_code=415, detail=str(exc)) from exc
-    logger.info("chat attachments=%s", [a.filename for a in req.attachments])
-    return content
 
 
-def _title(req: ChatRequest) -> str:
-    return req.message.strip() or ", ".join(a.filename for a in req.attachments)
+@router.get("/api/projects", response_model=list[ProjectSummary])
+async def list_projects() -> list[ProjectSummary]:
+    """Projects, newest first."""
+    return [ProjectSummary(**p) for p in store.list_projects()]
 
 
-def _prepare(req: ChatRequest) -> tuple[str, list[ModelMessage], str | list[UserContent], object]:
-    """Everything a chat turn needs; raises HTTP errors before any model call."""
-    conversation_id = req.conversation_id or str(uuid.uuid4())
-    history = store.load_messages(conversation_id) or []
-    prompt = _build_prompt(req)
-    model = _model(req.model)
-    logger.info("chat conversation=%s history_len=%d", conversation_id, len(history))
-    return conversation_id, history, prompt, model
+@router.post("/api/projects", response_model=ProjectDetail, status_code=201)
+async def create_project(req: ProjectCreate, background: BackgroundTasks) -> ProjectDetail:
+    """Upload a paper and its review reports. The agent integrates them into issues in the
+    background (status "extracting" -> "ranking" -> "ready"); poll GET /api/projects/{id}."""
+    labels = [r.label.strip() for r in req.reviews]
+    if len(set(labels)) != len(labels):
+        raise HTTPException(status_code=422, detail="Each review needs its own label")
+    _model(req.model)  # unknown model / not signed in: fail now, not in the background
+    project_id = str(uuid.uuid4())
+    store.create_project(
+        id=project_id,
+        title=req.title.strip() or req.paper.filename,
+        status="extracting",
+        model=models.resolve(req.model),
+        paper_name=req.paper.filename,
+        paper_text=_text(req.paper),
+        reviews=[
+            {"label": label, "role": r.role, "filename": r.filename, "text": _text(r)}
+            for label, r in zip(labels, req.reviews, strict=True)
+        ],
+    )
+    logger.info("project %s created with %d reviews", project_id, len(req.reviews))
+    background.add_task(projects.process, project_id)
+    return _detail(_project(project_id))
 
 
-@router.post("/api/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest) -> ChatResponse:
-    """One chat turn; the whole reply at once. See /api/chat/stream for the streamed version."""
-    conversation_id, history, prompt, model = _prepare(req)
-    result = await agent.run(prompt, message_history=history, model=model)
-    store.save_messages(conversation_id, result.all_messages(), first_prompt=_title(req))
-    return ChatResponse(conversation_id=conversation_id, reply=result.output)
+@router.get("/api/projects/{project_id}", response_model=ProjectDetail)
+async def get_project(project_id: str) -> ProjectDetail:
+    return _detail(_project(project_id))
 
 
-@router.post("/api/chat/stream")
-async def chat_stream(req: ChatRequest) -> StreamingResponse:
-    """Like POST /api/chat, but streams the reply as it is written: one JSON event per line
-    (application/x-ndjson). Problems found before the reply starts (unknown model, not signed in,
-    unsupported file) are HTTP errors; problems after that arrive as an "error" event."""
-    conversation_id, history, prompt, model = _prepare(req)
+@router.put("/api/projects/{project_id}/notes", response_model=ProjectDetail)
+async def update_notes(
+    project_id: str, req: NotesUpdate, background: BackgroundTasks
+) -> ProjectDetail:
+    """The author's thoughts on the reviews. The issues are re-ranked with them (in the
+    background; if the issues are still being extracted, ranking uses them when it starts)."""
+    project = _project(project_id)
+    store.update_project(project_id, notes=req.notes)
+    if project["status"] == "ready":
+        store.update_project(project_id, status="ranking")
+        background.add_task(projects.rerank, project_id)
+    return _detail(_project(project_id))
+
+
+@router.delete("/api/projects/{project_id}", status_code=204)
+async def delete_project(project_id: str) -> Response:
+    if not store.delete_project(project_id):
+        raise HTTPException(status_code=404, detail="Project not found")
+    return Response(status_code=204)
+
+
+# --- Issue chats ---------------------------------------------------------------------------
+
+
+def _issue(project: dict, issue_id: int) -> dict:
+    for issue in project["issues"]:
+        if issue["id"] == issue_id:
+            return issue
+    raise HTTPException(status_code=404, detail="Issue not found")
+
+
+@router.get("/api/projects/{project_id}/issues/{issue_id}/chat", response_model=list[ChatTurn])
+async def get_chat(project_id: str, issue_id: int) -> list[ChatTurn]:
+    """The issue's chat so far (empty at the start: the author speaks first)."""
+    _issue(_project(project_id), issue_id)
+    return [
+        ChatTurn(**t) for t in store.to_display(store.load_messages(f"{project_id}:{issue_id}"))
+    ]
+
+
+@router.post("/api/projects/{project_id}/issues/{issue_id}/chat/stream")
+async def chat_stream(project_id: str, issue_id: int, req: ChatRequest) -> StreamingResponse:
+    """One turn of the issue's chat, streamed as one JSON event per line (application/x-ndjson):
+    {"type": "text", "text": "..."}   - the next piece of the reply
+    {"type": "done", "reply": "..."}  - finished; the chat is saved
+    {"type": "error", "message": "..."} - stopped; nothing is saved
+    Problems found before the reply starts (unknown issue/model, not signed in) are HTTP errors."""
+    project = _project(project_id)
+    deps = IssueContext(
+        issue=_issue(project, issue_id),
+        author_notes=project["notes"],
+        paper_text=project["paper_text"],
+    )
+    model = _model(req.model or project["model"])
+    conversation_id = f"{project_id}:{issue_id}"
+    history = store.load_messages(conversation_id)
 
     async def lines() -> AsyncIterator[str]:
-        async for event in _stream_events(conversation_id, history, prompt, model, _title(req)):
+        async for event in _stream(conversation_id, history, req.message, deps, model):
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(
@@ -181,67 +277,24 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
     )
 
 
-async def _stream_events(
-    conversation_id: str,
-    history: list[ModelMessage],
-    prompt: str | list[UserContent],
-    model,
-    title: str,
-) -> AsyncIterator[dict]:
-    """One chat turn as events:
-    {"type": "conversation", "conversation_id": "..."}  - first; the id to send next time
-    {"type": "text", "text": "..."}                     - the next piece of the reply
-    {"type": "tool", "name": "..."}                     - the agent calls a tool
-    {"type": "done", "reply": "..."}                    - finished; the conversation is saved
-    {"type": "error", "message": "..."}                 - stopped; nothing is saved
-    """
-    yield {"type": "conversation", "conversation_id": conversation_id}
+async def _stream(conversation_id, history, message, deps, model) -> AsyncIterator[dict]:
     wrote_text = False
     try:
-        async with agent.run_stream_events(prompt, message_history=history, model=model) as events:
+        async with coach.run_stream_events(
+            message, message_history=history, deps=deps, model=model
+        ) as events:
             async for event in events:
                 text = None
                 if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
-                    # A new text part (e.g. after a tool call): keep it apart from earlier text.
                     text = ("\n\n" if wrote_text else "") + event.part.content
                 elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
                     text = event.delta.content_delta
-                elif isinstance(event, FunctionToolCallEvent):
-                    yield {"type": "tool", "name": event.part.tool_name}
                 elif isinstance(event, AgentRunResultEvent):
-                    result = event.result
-                    store.save_messages(conversation_id, result.all_messages(), first_prompt=title)
-                    yield {"type": "done", "reply": result.output}
+                    store.save_messages(conversation_id, event.result.all_messages())
+                    yield {"type": "done", "reply": event.result.output}
                 if text:
                     wrote_text = True
                     yield {"type": "text", "text": text}
     except Exception as exc:  # the stream has started: report the error in it, not as HTTP
         logger.exception("chat stream failed")
         yield {"type": "error", "message": f"The agent could not answer: {exc}"}
-
-
-# --- Conversations -------------------------------------------------------------------------
-
-
-@router.get("/api/conversations", response_model=list[ConversationSummary])
-async def list_conversations() -> list[ConversationSummary]:
-    """Saved conversations, most recently updated first."""
-    return [_summary(info) for info in store.list_conversations()]
-
-
-@router.get("/api/conversations/{conversation_id}", response_model=ConversationDetail)
-async def get_conversation(conversation_id: str) -> ConversationDetail:
-    """A saved conversation's user/assistant turns, to show it again or continue it."""
-    info = store.get_info(conversation_id)
-    messages = store.load_messages(conversation_id)
-    if info is None or messages is None:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    turns = [ChatTurn(**turn) for turn in store.to_display(messages)]
-    return ConversationDetail(**_summary(info).model_dump(), messages=turns)
-
-
-@router.delete("/api/conversations/{conversation_id}", status_code=204)
-async def delete_conversation(conversation_id: str) -> Response:
-    if not store.delete_conversation(conversation_id):
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    return Response(status_code=204)

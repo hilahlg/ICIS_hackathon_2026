@@ -42,8 +42,14 @@ class Settings(BaseSettings):
     oauth_app_name: str = "Hackathon Agent"  # shown to the user on OpenAI's consent page
     oauth_dir: Path = DATA_DIR  # tokens stored here, outside the repo
 
-    # Chat history (SQLite), so conversations survive backend restarts.
+    # Projects and issue chats (SQLite), so they survive backend restarts.
     conversations_db: Path = DATA_DIR / "conversations.db"
+
+    # Issue ranking (see projects.py): score = severity x source weight x author weight.
+    editor_weight: float = 1.5  # an AE/SE raised the issue
+    reviewer_weight: float = 1.0  # only reviewers raised it
+    author_more_weight: float = 1.3  # the author finds it more important
+    author_less_weight: float = 0.7  # the author finds it less important (or disagrees)
 
     service_name: str = "agent-backend"
     environment: str = "local"

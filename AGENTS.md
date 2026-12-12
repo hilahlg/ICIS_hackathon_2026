@@ -5,23 +5,43 @@ API, setup and how-tos.
 
 ## Project
 
-A hackathon starter: a PydanticAI agent exposed over HTTP, with a separate, replaceable web UI.
-Runs locally (Windows first).
+R&R Assistant: helps authors handle a revise-and-resubmit. Agents integrate review reports
+into ranked issues per paper section; each issue has a chat that makes the author think first
+and then challenges them. Runs locally (Docker or uv; Windows first).
+
+**KISS.** Prefer the simplest code that works: plain functions, few modules, no new frameworks
+or abstractions until they are needed.
 
 - `backend/` – FastAPI + PydanticAI + Logfire (package `agent_backend`, src layout).
-  - `config.py` settings · `agent.py` the agent · `tools/` its tools · `models.py` model choice ·
-    `auth.py` Sign in with ChatGPT · `api.py` HTTP API · `files.py` uploads · `store.py`
-    conversations (SQLite) · `observability.py` tracing · `main.py` app + entry point.
+  - `config.py` settings · `agents.py` extractor / prioritizer / coach agents · `projects.py`
+    background pipeline + ranking · `documents.py` file → text, verbatim checks · `store.py`
+    projects + issue chats (SQLite) · `models.py` model choice · `auth.py` Sign in with
+    ChatGPT · `api.py` HTTP API · `observability.py` tracing · `main.py` app + entry point.
 - `backend/tests/` – pytest, fake models only.
-- `web/` – chat UI: plain HTML/CSS/JS (no build, no Node), served by `web/serve.py` on :8602.
+- `web/` – UI: plain HTML/CSS/JS (no build, no Node), served by `web/serve.py` on :8602.
   Talks to the backend **only** via HTTP (`config.js` → `BACKEND_URL`); its origin must be in
-  `CORS_ORIGINS`.
+  `CORS_ORIGINS`. **All colors live in `web/colors.css`** as variables; `styles.css` uses only
+  those variables.
+- `Dockerfile` + `docker-compose.yml` – one image, two services (backend, web), ports published
+  on 127.0.0.1 only, data in the `data` volume.
 - Root `pyproject.toml` – uv workspace (member: `backend`) + dev tools (pytest, ruff) config.
+
+## Product rules (R&R)
+
+- Every quote (review passage, highlight, paper text) is verbatim; `documents.contains` checks
+  it and the UI flags quotes that fail. Issues show their summary before the quotes.
+- The same review passage may feed several issues; `highlight` marks the part for each.
+- Editors (AE/SE) weigh more than reviewers; the author's own view adjusts the rank. Ranking is
+  computed in code (`projects.score`), weights in `config.py`.
+- An issue chat starts empty: the author speaks first, the AI never suggests a solution before
+  that. Then it judges the author's reading, gives its view, challenges, and asks what the
+  author finds irrelevant or important (`agents.coach`).
 
 ## Commands
 
 ```powershell
-uv sync --all-packages                 # install everything
+docker compose up --build              # everything in Docker (backend :8100, web :8602)
+uv sync --all-packages                 # install everything locally
 uv run agent-backend                   # backend on http://127.0.0.1:8100 (docs at /docs)
 uv run python web/serve.py             # web UI on http://127.0.0.1:8602
 uv run pytest                          # tests (no API key needed)
@@ -58,19 +78,21 @@ through uv so `uv.lock` stays correct. Run Python as `uv run python`.
   backend.
 - **Escape everything from the API** in the web UI with `esc()` (or the safe `markdown()` for
   agent replies) before inserting it as HTML. Model output can contain anything.
-- **Streaming.** `POST /api/chat/stream` returns NDJSON events (`conversation`, `text`, `tool`,
-  `done`, `error`). Errors found before the model runs are HTTP errors; after the stream starts
-  they are an `error` event and nothing is saved. The UI reads it with `fetch` +
+- **Background work.** Upload and notes changes schedule `projects.process` / `projects.rerank`
+  with FastAPI `BackgroundTasks`; the project's `status` tells the UI what is going on (it polls).
+  Errors there set `status="error"` with a message.
+- **Streaming.** Issue chats (`POST .../issues/{id}/chat/stream`) return NDJSON events
+  (`text`, `done`, `error`). Errors found before the model runs are HTTP errors; after the stream
+  starts they are an `error` event and nothing is saved. The UI reads it with `fetch` +
   `ReadableStream` and redraws with a `setTimeout` batch – not `requestAnimationFrame`, which
   doesn't fire in some embedded browser panes.
-- **Conversations** are persisted in SQLite by `store.py` (full PydanticAI message history as
-  JSON via `ModelMessagesTypeAdapter`). Don't keep chat state in memory; tests point
+- **Storage** is SQLite via `store.py`: projects (JSON columns) and issue chats (full PydanticAI
+  message history, id `"<project>:<issue>"`). Don't keep state in memory; tests point
   `CONVERSATIONS_DB` at a temp file.
-- **Uploads** are turned into prompt content in `files.py` (images/documents → `BinaryContent`,
-  text → `TextContent`, filename kept for display). Keep the limits (`MAX_FILES`,
-  `MAX_FILE_BYTES`) in sync with `web/app.js`.
-- **Tools** go in `tools/` (one module per tool or group), registered in `agent.py`
-  (`tools=[...]`). Type hints and the docstring are what the model sees – write them for it.
+- **Uploads** are turned into text in `documents.py` (PDF, DOCX, TXT/MD). Keep the limits
+  (`MAX_FILE_BYTES`, `MAX_REVIEWS`) in sync with `web/app.js`.
+- **Agents** live in `agents.py`. Prompts, output types (pydantic models with field
+  descriptions) and docstrings are what the model sees – write them for it.
 - **Config** goes in `config.py` (`Settings`, pydantic-settings, loaded from the root `.env`).
   Document every new setting in `.env.example`. Never commit `.env`.
 - **Observability.** Use stdlib `logging.getLogger(__name__)`; it is routed into Logfire.
@@ -82,9 +104,9 @@ through uv so `uv.lock` stays correct. Run Python as `uv run python`.
 
 ## Testing
 
-- Tests use PydanticAI's `TestModel` / `FunctionModel` via `agent.override(model=...)` –
-  never call a real LLM in tests. `FunctionModel(stream_function=...)` fakes streaming and tool
-  calls (see `tests/test_chat_stream.py`).
+- Tests use PydanticAI's `TestModel` / `FunctionModel` via `<agent>.override(model=...)` –
+  never call a real LLM in tests. `tests/test_projects.py` shows how to fake structured output
+  (`structured(...)`) and streaming (`FunctionModel(stream_function=...)`).
 - `tests/conftest.py` sets `AGENT_MODEL=test`, isolates settings per test (OAuth dir and DB in
   `tmp_path`) and turns off OTel export. Use the `app_settings(**env)` fixture to change settings.
 - Add/adjust tests in `backend/tests/` with every backend change; keep `uv run pytest` and

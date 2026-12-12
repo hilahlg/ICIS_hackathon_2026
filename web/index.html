@@ -7,7 +7,8 @@
      If BACKEND_URL in config.js changes, change connect-src too. -->
 <meta http-equiv="Content-Security-Policy"
   content="default-src 'self'; connect-src 'self' http://127.0.0.1:8100; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
-<title>Hackathon Agent</title>
+<title>R&amp;R Assistant</title>
+<link rel="stylesheet" href="colors.css" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,31 +18,21 @@
 -->
 <div class="app">
   <aside class="sidebar">
-    <div class="brand"><span class="logo">✦</span> Hackathon Agent</div>
-    <button class="btn primary block" id="newChatBtn">＋ &nbsp;New chat</button>
-    <small>Conversations</small>
-    <div class="convlist" id="convList"></div>
+    <div class="brand"><span class="logo">R&amp;R</span> R&amp;R Assistant</div>
+    <button class="btn primary block" id="newProjectBtn">+ New project</button>
+    <small>Projects</small>
+    <div class="projlist" id="projList"></div>
     <div class="sidefooter" id="authBox"></div>
   </aside>
   <div class="workspace">
     <header class="top">
-      <div class="crumb"><strong id="crumb">New chat</strong></div>
+      <div class="crumb" id="crumb">New project</div>
       <div class="toptools">
-        <label class="modelpick">Model <select id="modelSelect"></select></label>
-        <span class="pill" id="statusPill">Connecting…</span>
+        <label>Model <select id="modelSelect"></select></label>
+        <span class="pill" id="statusPill">Connecting...</span>
       </div>
     </header>
-    <main class="main" id="main">
-      <div class="chatwindow" id="chatWindow"></div>
-      <div class="attachments" id="attachments"></div>
-      <form class="composer" id="composer">
-        <label class="btn icon" title="Attach files (images, documents, text)">＋
-          <input type="file" id="fileInput" multiple hidden /></label>
-        <textarea id="messageInput" rows="2"
-          placeholder="Message the agent… (Enter to send, Shift+Enter for a new line)"></textarea>
-        <button class="btn primary" type="submit" id="sendBtn">Send ↗</button>
-      </form>
-    </main>
+    <main class="main" id="main"></main>
   </div>
 </div>
 <div class="toast" id="toast"></div>
