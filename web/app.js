@@ -366,14 +366,20 @@ async function openProject(id) {
     <div id="tabs" class="tabs"></div>
     <div class="board"><div class="issuelist" id="issueList"></div>
       <div class="panel" id="panel"></div></div>`;
-  renderNotes();
+  if (thoughtsStep()) renderNotes();
   renderProject();
   loadProjects();
   poll();
 }
 
+// Step 1 of a project: the author writes their thoughts on the reviews (required) and presses
+// Next. Only then come the issues - even if the agent finished long before.
+function thoughtsStep() {
+  return !state.project.notes;
+}
+
 // While the agent works: redraw the progress every second, ask the backend every 3 seconds
-// (the notes and the chat are left alone).
+// (what the author is typing - thoughts or chat - is left alone).
 function poll(tick = 0) {
   clearTimeout(poll.timer);
   if (!state.project || !BUSY.includes(state.project.status)) return;
@@ -424,28 +430,41 @@ function renderProgress() {
     <div class="bar"><div class="fill" style="width:${percent.toFixed(1)}%"></div></div>
     <div class="steps">${steps}</div>
     <p class="muted">${pr.stage >= 2 ? `<strong>${pr.issues_found}</strong> issues found so far. ` : ""}Expected total: about ${duration(estimate)}.
-      Meanwhile, write down your own thoughts on the reviews below.</p></div>`;
+      ${thoughtsStep() ? "Meanwhile, write down your own thoughts on the reviews below." : ""}</p></div>`;
 }
 
+// Drawn once (redrawing would lose what the author is typing); only the status line updates.
 function renderNotes() {
+  $("#notesBox").innerHTML = `<div class="card">
+    <h3>Your thoughts on the reviews</h3>
+    <p class="muted">Before you see the issues: which concerns matter most to you? Which do you
+    disagree with or find minor? The AI takes your thoughts into account in every issue chat.</p>
+    <textarea id="notes" rows="8" placeholder="E.g. The sample concern of R2 is the key one. I disagree with R1 on the theory - we already discuss it in section 2..."></textarea>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <span class="muted" id="notesStatus"></span>
+      <button class="btn primary" id="notesNext" disabled>Next →</button></div></div>`;
+  $("#notes").oninput = () => { $("#notesNext").disabled = !$("#notes").value.trim(); };
+  $("#notesNext").onclick = saveNotes;
+}
+
+function renderNotesStatus() {
+  const box = $("#notesStatus");
+  if (!box) return;
   const p = state.project;
-  const open = !p.notes || BUSY.includes(p.status) ? "open" : "";
-  $("#notesBox").innerHTML = `<details class="card" ${open}>
-    <summary>Your thoughts on the reviews</summary>
-    <p class="muted">Which concerns matter most to you? Which do you disagree with or find minor?
-    The AI takes your thoughts into account in every issue chat.</p>
-    <textarea id="notes" rows="6" placeholder="E.g. The sample concern of R2 is the key one. I disagree with R1 on the theory - we already discuss it in section 2...">${esc(p.notes)}</textarea>
-    <div class="row"><button class="btn primary" id="saveNotes">Save</button></div>
-  </details>`;
-  $("#saveNotes").onclick = saveNotes;
+  box.textContent = p.status === "ready"
+    ? `✓ The issues are ready (${p.issues.length}). Write your thoughts, then press Next.`
+    : p.status === "error" ? "" : "Write your thoughts, then press Next (the issues follow when the agent is done).";
 }
 
 async function saveNotes() {
+  const btn = $("#notesNext");
+  btn.disabled = true;
   try {
     state.project = await api(`/api/projects/${encodeURIComponent(state.project.id)}/notes`,
       { method: "PUT", body: JSON.stringify({ notes: $("#notes").value }) });
-    toast("Saved.");
+    renderProject();
   } catch (err) {
+    btn.disabled = false;
     toast(`Could not save: ${err.message}`);
   }
 }
@@ -472,9 +491,12 @@ function renderProject() {
   const p = state.project;
   renderProgress();
   const tabs = [FOCUS, OVERARCHING, ...p.sections];
-  // Until the agent has found issues there is nothing to show but the progress.
-  $("#tabs").classList.toggle("hidden", !p.issues.length);
-  $(".board").classList.toggle("hidden", !p.issues.length);
+  // Step 1: only the progress and the thoughts. Then the issues, once the agent has found some.
+  const step1 = thoughtsStep();
+  $("#notesBox").classList.toggle("hidden", !step1);
+  renderNotesStatus();
+  $("#tabs").classList.toggle("hidden", step1 || !p.issues.length);
+  $(".board").classList.toggle("hidden", step1 || !p.issues.length);
   $("#tabs").innerHTML = tabs.map((t) =>
     `<button class="tab ${t === state.tab ? "active" : ""} ${t === FOCUS ? "focus" : ""}" data-tab="${esc(t)}">${t === FOCUS ? "★ " : ""}${esc(t)} (${issuesIn(t).length})</button>`).join("");
 

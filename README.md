@@ -18,9 +18,10 @@ reviewer wants, and how to answer them paragraph by paragraph. The R&R Assistant
   for word against the original report; ones that fail are flagged.
 - **Shows overlap.** When one review paragraph feeds several issues, they link to each other,
   so one answer can cover them all.
-- **Asks for the author's view right away.** While the agent works, the author writes down
-  their overall thoughts on the reviews: what matters, what they disagree with. Every issue
-  chat takes these thoughts into account.
+- **Asks for the author's view first.** While the agent works, the author writes down their
+  overall thoughts on the reviews: what matters, what they disagree with. This step is
+  required. The issues appear only after it (Next), even if the agent finished earlier. Every
+  issue chat takes these thoughts into account.
 - **Puts the author in charge.** There is no automatic ranking. Authors tick the issues they
   want to tackle first, and mark them resolved when done.
 - **Makes the author think first.** Each issue has its own chat that starts empty. The author
@@ -109,7 +110,8 @@ build step, no Node). Keep it simple: small modules, no frameworks beyond these.
      cover them all.
 
    Every highlight is checked against its paragraph; ones not found word for word are flagged.
-3. **Meanwhile you write your thoughts** on the reviews in a text box. The issue chats use them.
+3. **Meanwhile you write your thoughts** on the reviews (required) and press **Next**. Only then
+   do you see the issues, even if the agent is already done. The issue chats use your thoughts.
 4. **You decide what comes first.** Tick "Tackle first" on issues and they appear in the
    **Tackle first** tab, in the order you ticked them. Untick any time. Mark issues
    **Resolved** when they are done.
@@ -207,7 +209,8 @@ Data is stored in `~/.hackathon-agent/`, outside the repo.
 - `PATCH /api/projects/{id}/issues/{issue_id}` `{"focus": true|false, "resolved": true|false}`
   (either one): ticks or unticks "tackle first", or resolves or reopens the issue. Returns the
   issue.
-- `PUT /api/projects/{id}/notes` `{"notes": "..."}`: saves your thoughts on the reviews.
+- `PUT /api/projects/{id}/notes` `{"notes": "..."}`: saves your thoughts on the reviews (must not
+  be blank: 422).
 - `DELETE /api/projects/{id}`: deletes the project and its chats.
 - `GET /api/projects/{id}/issues/{issue_id}/chat` → `[{"role", "content"}]` (empty at first).
 - `POST /api/projects/{id}/issues/{issue_id}/chat/stream` `{"message", "model": null}`: streams
