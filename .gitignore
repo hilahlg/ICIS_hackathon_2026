@@ -21,3 +21,6 @@ samples/
 # Editor settings (PyCharm, VS Code)
 .idea/
 .vscode/
+
+# Working drafts of the hackathon documentation (the final version lives in the repo root)
+docs/
