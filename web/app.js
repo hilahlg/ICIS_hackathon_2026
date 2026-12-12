@@ -371,8 +371,9 @@ function issuesIn(tab) {
 
 function renderProject() {
   const p = state.project;
+  const minutes = Math.floor((Date.now() - new Date(p.created_at)) / 60000);
   const banner = {
-    extracting: "The agent is reading the paper and the reports and integrating them into issues. This takes a few minutes - meanwhile, write down your own thoughts on the reviews below.",
+    extracting: `The agent is reading the paper and the reports and integrating them into issues (working for ${minutes} min; a full paper takes about 3-8 minutes). Meanwhile, write down your own thoughts on the reviews below.`,
     ranking: "Ranking the issues with your thoughts...",
     error: `Something went wrong: ${p.error}`,
   }[p.status];
