@@ -454,7 +454,7 @@ function renderIssueInfo() {
   const i = currentIssue();
   const panel = $("#panel");
   if (!i) {
-    panel.innerHTML = '<div class="empty" style="margin:auto">Choose an issue to work on it.</div>';
+    panel.innerHTML = '<div class="empty">Choose an issue to work on it.</div>';
     return;
   }
   if (!$("#issueInfo")) {
