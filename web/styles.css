@@ -134,7 +134,7 @@ details.card[open] summary { margin-bottom: 10px; }
 .panel { background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: 12px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .issueinfo { padding: 16px 18px; border-bottom: 1px solid var(--color-border); overflow-y: auto;
-  max-height: 36vh; }
+  max-height: 60vh; flex-shrink: 0; }
 .issueinfo h2 { margin: 0 0 6px; font-size: 17px; }
 .issueinfo h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase;
   letter-spacing: .8px; color: var(--color-muted); }

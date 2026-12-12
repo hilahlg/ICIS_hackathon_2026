@@ -1,4 +1,4 @@
-// R&R Assistant web UI: upload a paper + reviews, write your thoughts while the agent integrates
+// R&R Assistant web UI: upload a paper + reviews, an agent integrates
 // the reviews into issues, then work through each issue in its own chat.
 // Talks to the backend only via its HTTP API (BACKEND_URL in config.js; see README "API").
 // No build step, no libraries. Escape ALL text from the API with esc() before putting it in HTML.
@@ -305,18 +305,17 @@ async function openProject(id) {
   state.tab = state.project.issues.some((i) => i.focused_at) ? FOCUS : OVERARCHING;
   state.issueId = null;
   $("#crumb").textContent = state.project.title;
-  $("#main").innerHTML = `<div id="progress"></div><div id="notesBox"></div>
+  $("#main").innerHTML = `<div id="progress"></div>
     <div id="tabs" class="tabs"></div>
     <div class="board"><div class="issuelist" id="issueList"></div>
       <div class="panel" id="panel"></div></div>`;
-  renderNotes();
   renderProject();
   loadProjects();
   poll();
 }
 
 // While the agent works: redraw the progress every second, ask the backend every 3 seconds
-// (the notes and the chat are left alone).
+// (the chat is left alone).
 function poll(tick = 0) {
   clearTimeout(poll.timer);
   if (!state.project || !BUSY.includes(state.project.status)) return;
@@ -366,31 +365,7 @@ function renderProgress() {
       <span>${duration(elapsed)} elapsed · ${left > 0 ? `about ${duration(left)} left` : "taking longer than expected, still working"}</span></div>
     <div class="bar"><div class="fill" style="width:${percent.toFixed(1)}%"></div></div>
     <div class="steps">${steps}</div>
-    <p class="muted">${pr.stage >= 2 ? `<strong>${pr.issues_found}</strong> issues found so far. ` : ""}Expected total: about ${duration(estimate)}.
-      Meanwhile, write down your own thoughts on the reviews below.</p></div>`;
-}
-
-function renderNotes() {
-  const p = state.project;
-  const open = !p.notes || BUSY.includes(p.status) ? "open" : "";
-  $("#notesBox").innerHTML = `<details class="card" ${open}>
-    <summary>Your thoughts on the reviews</summary>
-    <p class="muted">Which concerns matter most to you? Which do you disagree with or find minor?
-    The AI takes your thoughts into account in every issue chat.</p>
-    <textarea id="notes" rows="6" placeholder="E.g. The sample concern of R2 is the key one. I disagree with R1 on the theory - we already discuss it in section 2...">${esc(p.notes)}</textarea>
-    <div class="row"><button class="btn primary" id="saveNotes">Save</button></div>
-  </details>`;
-  $("#saveNotes").onclick = saveNotes;
-}
-
-async function saveNotes() {
-  try {
-    state.project = await api(`/api/projects/${encodeURIComponent(state.project.id)}/notes`,
-      { method: "PUT", body: JSON.stringify({ notes: $("#notes").value }) });
-    toast("Saved.");
-  } catch (err) {
-    toast(`Could not save: ${err.message}`);
-  }
+    <p class="muted">${pr.stage >= 2 ? `<strong>${pr.issues_found}</strong> issues found so far. ` : ""}Expected total: about ${duration(estimate)}.</p></div>`;
 }
 
 // "Tackle first": in the order they were ticked. Section tabs: open issues first, then by

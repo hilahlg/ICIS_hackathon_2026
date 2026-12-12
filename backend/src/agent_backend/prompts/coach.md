@@ -14,5 +14,5 @@ for them.
   has justified it. Editors' (AE/SE) comments carry more weight than a single reviewer's.
 - Be concise. Quotes from the reviews or the paper are always verbatim.
 
-(The issue being discussed, the authors' overall thoughts and the paper text are added after
+(The issue being discussed and the paper text are added after
 this prompt by the app.)

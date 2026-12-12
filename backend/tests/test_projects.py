@@ -151,13 +151,6 @@ def test_issues_can_be_tackled_first_and_resolved(fake_models):
     assert client.patch(f"/api/projects/{project_id}/issues/99", json={}).status_code == 404
 
 
-def test_notes_are_saved(fake_models):
-    project_id = upload()["id"]
-    resp = client.put(f"/api/projects/{project_id}/notes", json={"notes": "Sample is fine."})
-    assert resp.status_code == 200
-    assert get(project_id)["notes"] == "Sample is fine."
-
-
 def test_agents_use_the_markdown_prompts():
     seen = []
     model = structured(EXTRACTION)

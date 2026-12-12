@@ -62,7 +62,6 @@ extractor = Agent(
 @dataclass
 class IssueContext:
     issue: dict  # the issue as stored (title, summary, sources, ...)
-    author_notes: str
     paper_text: str
 
 
@@ -87,7 +86,6 @@ The concern: {issue["title"]} (section: {issue["section"]})
 Summary: {issue["summary"]}
 What the reports say:
 {sources}
-The authors' overall thoughts on the reviews: {ctx.deps.author_notes or "(none given)"}
 
 <paper>
 {ctx.deps.paper_text[:PAPER_CHARS]}

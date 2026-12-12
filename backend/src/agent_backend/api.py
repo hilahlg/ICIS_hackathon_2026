@@ -44,10 +44,6 @@ class ProjectCreate(BaseModel):
     reviews: list[ReviewUpload] = Field(min_length=1, max_length=documents.MAX_REVIEWS)
 
 
-class NotesUpdate(BaseModel):
-    notes: str
-
-
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     model: str | None = None  # empty: the project's model
@@ -110,7 +106,6 @@ class ProjectDetail(ProjectSummary):
     model: str
     paper_name: str
     reviews: list[ReviewInfo]
-    notes: str
     sections: list[str]  # tabs; "Overarching" comes in addition
     issues: list[Issue]
     progress: Progress
@@ -227,14 +222,6 @@ async def get_project(project_id: str) -> ProjectDetail:
     return _detail(_project(project_id))
 
 
-@router.put("/api/projects/{project_id}/notes", response_model=ProjectDetail)
-async def update_notes(project_id: str, req: NotesUpdate) -> ProjectDetail:
-    """The author's thoughts on the reviews (the issue chats take them into account)."""
-    _project(project_id)
-    store.update_project(project_id, notes=req.notes)
-    return _detail(_project(project_id))
-
-
 @router.patch("/api/projects/{project_id}/issues/{issue_id}", response_model=Issue)
 async def update_issue(project_id: str, issue_id: int, req: IssueUpdate) -> Issue:
     """Mark an issue to tackle first (`focus`) and/or as resolved."""
@@ -282,7 +269,6 @@ async def chat_stream(project_id: str, issue_id: int, req: ChatRequest) -> Strea
     project = _project(project_id)
     deps = IssueContext(
         issue=_issue(project, issue_id),
-        author_notes=project["notes"],
         paper_text=project["paper_text"],
     )
     model = _model(req.model or project["model"])
