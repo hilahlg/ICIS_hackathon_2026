@@ -2,7 +2,6 @@
 per run (see models.py), so new models can be added in config without code changes.
 
 * extractor - reads the paper and the review reports, integrates them into issues.
-* prioritizer - reads the author's thoughts and says which issues they find more/less important.
 * coach - the per-issue chat: lets the author think first, then challenges them.
 
 The prompts are Markdown files in prompts/ (one per agent). They are read on every run, so an
@@ -11,7 +10,6 @@ edited prompt is used from the next run on, without a restart.
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, RunContext
@@ -31,9 +29,9 @@ def prompt(name: str) -> str:
 
 class SourceQuote(BaseModel):
     report: str = Field(description="The label of the report, exactly as given, e.g. 'Reviewer 1'")
-    passage: str = Field(description="The passage of the report, copied verbatim")
+    paragraph: int = Field(description="The number of the report's paragraph, e.g. 4 for [P4]")
     highlight: str = Field(
-        description="The part of `passage` (verbatim) that made you put it in this issue"
+        description="The words of that paragraph (verbatim) that belong to this issue"
     )
 
 
@@ -43,9 +41,6 @@ class IssueDraft(BaseModel):
     section: str = Field(description=f"One name from `sections`, or '{OVERARCHING}'")
     severity: int = Field(ge=1, le=5, description="1 = minor/cosmetic, 5 = could sink the paper")
     sources: list[SourceQuote] = Field(min_length=1)
-    paper_quote: str = Field(
-        description="A short verbatim excerpt of the paper the issue refers to, or ''"
-    )
 
 
 class Extraction(BaseModel):
@@ -61,31 +56,12 @@ extractor = Agent(
 )
 
 
-# --- Prioritization by the author's thoughts ----------------------------------------------
-
-
-class AuthorView(BaseModel):
-    issue: int = Field(description="The issue number")
-    view: Literal["more", "less"] = Field(
-        description="'more' if the author finds it more important, 'less' if less important"
-    )
-    note: str = Field(description="One sentence: what the author thinks about this issue")
-
-
-prioritizer = Agent(
-    name="prioritizer",
-    output_type=list[AuthorView],
-    defer_model_check=True,
-    instructions=lambda: prompt("prioritizer"),
-)
-
-
 # --- Per-issue coach -----------------------------------------------------------------------
 
 
 @dataclass
 class IssueContext:
-    issue: dict  # the issue as stored (title, summary, sources, paper_quote, ...)
+    issue: dict  # the issue as stored (title, summary, sources, ...)
     author_notes: str
     paper_text: str
 
@@ -102,7 +78,8 @@ coach = Agent(
 def _issue_context(ctx: RunContext[IssueContext]) -> str:
     issue = ctx.deps.issue
     sources = "\n".join(
-        f'- {s["report"]} ({s["role"]}): "{s["highlight"]}"\n  (passage: "{s["passage"]}")'
+        f'- {s["report"]} ({s["role"]}), the part that matters: "{s["highlight"]}"\n'
+        f'  (whole paragraph: "{s["passage"]}")'
         for s in issue["sources"]
     )
     return f"""\
@@ -110,7 +87,6 @@ The concern: {issue["title"]} (section: {issue["section"]})
 Summary: {issue["summary"]}
 What the reports say:
 {sources}
-Paper text it refers to: "{issue["paper_quote"]}"
 The authors' overall thoughts on the reviews: {ctx.deps.author_notes or "(none given)"}
 
 <paper>

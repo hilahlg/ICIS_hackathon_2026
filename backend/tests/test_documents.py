@@ -4,7 +4,7 @@ import base64
 import io
 
 import pytest
-from agent_backend.documents import UnsupportedFileError, contains, extract_text
+from agent_backend.documents import UnsupportedFileError, contains, extract_text, paragraphs
 
 
 def b64(data: bytes) -> str:
@@ -23,7 +23,39 @@ def test_docx_files():
     doc.add_paragraph("Second one.")
     buf = io.BytesIO()
     doc.save(buf)
-    assert extract_text("review.docx", b64(buf.getvalue())) == "First paragraph.\nSecond one."
+    text = extract_text("review.docx", b64(buf.getvalue()))
+    assert paragraphs(text) == ["First paragraph.", "Second one."]
+
+
+def test_paragraphs_of_text_files():
+    text = "First para\nwraps here.\n\n  \nSecond."
+    assert paragraphs(text) == ["First para wraps here.", "Second."]
+
+
+def test_paragraphs_of_pdf_text():
+    """PDF text has no blank lines: a short line ends a paragraph; page headers are dropped."""
+    full = "x" * 60
+    text = "\n".join(
+        [
+            "1. Heading",
+            f"{full} non-",
+            "generative tools.",
+            "Journal header",
+            f"{full}",
+            f"{full}",
+            "end.",
+            "Journal header",
+            "Journal header",
+            "Page 2 of 9",
+            "Page 3 of 9",
+            "Page 4 of 9",
+        ]
+    )
+    assert paragraphs(text) == [
+        "1. Heading",
+        f"{full} non-generative tools.",
+        f"{full} {full} end.",
+    ]
 
 
 @pytest.mark.parametrize(

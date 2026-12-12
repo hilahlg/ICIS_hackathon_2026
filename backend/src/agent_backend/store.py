@@ -43,10 +43,13 @@ CREATE TABLE IF NOT EXISTS projects (
     reviews    TEXT NOT NULL,
     notes      TEXT NOT NULL DEFAULT '',
     sections   TEXT NOT NULL DEFAULT '[]',
-    issues     TEXT NOT NULL DEFAULT '[]'
+    issues     TEXT NOT NULL DEFAULT '[]',
+    progress   TEXT NOT NULL DEFAULT '{}'
 );
 """
-_JSON_FIELDS = {"reviews", "sections", "issues"}
+# Columns added after the first version: added to existing databases on connect.
+_ADDED_COLUMNS = {"progress": "TEXT NOT NULL DEFAULT '{}'"}
+_JSON_FIELDS = {"reviews", "sections", "issues", "progress"}
 
 
 @contextmanager
@@ -57,6 +60,10 @@ def _connect() -> Iterator[sqlite3.Connection]:
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(_SCHEMA)
+        have = {row[1] for row in conn.execute("PRAGMA table_info(projects)")}
+        for name, kind in _ADDED_COLUMNS.items():
+            if name not in have:
+                conn.execute(f"ALTER TABLE projects ADD COLUMN {name} {kind}")
         with conn:  # commits on success, rolls back on error
             yield conn
     finally:
@@ -96,6 +103,16 @@ def list_projects() -> list[dict]:
             "SELECT id, title, status, created_at FROM projects ORDER BY created_at DESC"
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def recent_progress(limit: int = 5) -> list[dict]:
+    """The progress records of the most recent finished projects (for time estimates)."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT progress FROM projects WHERE status = 'ready' ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [json.loads(row[0]) for row in rows]
 
 
 def update_project(project_id: str, **fields) -> None:

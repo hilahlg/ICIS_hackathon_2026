@@ -75,7 +75,7 @@ a { color: var(--color-primary); }
 .form { max-width: 760px; width: 100%; margin: 0 auto; display: flex; flex-direction: column;
   gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: 13px; }
-.field input[type=text], textarea, .reviewrow select, .reviewrow input[type=text] {
+.field input[type=text], textarea, select, .reviewrow input[type=text] {
   border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 10px;
   background: var(--color-surface); font-weight: 400; }
 textarea { width: 100%; resize: vertical; line-height: 1.5; }
@@ -99,14 +99,34 @@ details.card[open] summary { margin-bottom: 10px; }
 .board { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; flex: 1;
   min-height: 520px; }
 .issuelist { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-.issue { text-align: left; background: var(--color-surface); border: 1px solid var(--color-border);
-  border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; }
+.tab.focus { color: var(--color-secondary); }
+.tab.focus.active { border-bottom-color: var(--color-secondary); }
+.issue { background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 10px; padding: 9px 12px; cursor: pointer; }
 .issue:hover { border-color: var(--color-primary); }
 .issue.active { border-color: var(--color-primary); background: var(--color-primary-light); }
-.rank { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid;
-  place-items: center; font-weight: 800; font-size: 12px; background: var(--color-primary);
-  color: var(--color-surface); }
+.issue.resolved { opacity: .6; }
+.issue.resolved .t, h2.done { text-decoration: line-through; }
+.issuehead { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-bottom: 3px; }
+.iid { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+  color: var(--color-primary); }
+.tick { font-size: 11px; font-weight: 650; color: var(--color-secondary); display: inline-flex;
+  align-items: center; gap: 4px; cursor: pointer; }
+.actions { display: flex; gap: 10px; align-items: center; }
 .issue .t { font-weight: 650; margin-bottom: 4px; }
+
+/* Progress while the agent works */
+.progress p { margin: 10px 0 0; }
+.progresshead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.bar { height: 10px; background: var(--color-primary-light); border-radius: 999px; overflow: hidden; }
+.fill { height: 100%; background: var(--color-primary); border-radius: 999px;
+  transition: width 1s linear; }
+.steps { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; font-size: 12px;
+  color: var(--color-muted); }
+.step.done { color: var(--color-success); }
+.step.now { color: var(--color-primary); font-weight: 700; }
 .issue .meta { display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; }
 .empty { color: var(--color-muted); padding: 20px; text-align: center; }
 
@@ -143,6 +163,8 @@ mark { background: var(--color-highlight); padding: 0 2px; border-radius: 2px; }
 .composer { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--color-border);
   align-items: flex-end; }
 .composer textarea { flex: 1; }
+.composer .send { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.composer select { font-size: 11px; padding: 4px 6px; max-width: 190px; }
 .dots::after { content: "..."; }
 .toast { position: fixed; bottom: 24px; right: 24px; z-index: 30; background: var(--color-nav);
   color: var(--color-surface); padding: 12px 16px; border-radius: 10px; display: none;

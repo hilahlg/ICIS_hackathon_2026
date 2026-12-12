@@ -6,15 +6,15 @@ API, setup and how-tos.
 ## Project
 
 R&R Assistant: helps authors handle a revise-and-resubmit. Agents integrate review reports
-into ranked issues per paper section; each issue has a chat that makes the author think first
+into issues per paper section; each issue has a chat that makes the author think first
 and then challenges them. Runs locally (Docker or uv; Windows first).
 
 **KISS.** Prefer the simplest code that works: plain functions, few modules, no new frameworks
 or abstractions until they are needed.
 
 - `backend/` – FastAPI + PydanticAI + Logfire (package `agent_backend`, src layout).
-  - `config.py` settings · `agents.py` extractor / prioritizer / coach agents · `projects.py`
-    background pipeline + ranking · `documents.py` file → text, verbatim checks · `store.py`
+  - `config.py` settings · `agents.py` extractor / coach agents · `projects.py`
+    background pipeline, progress, issue state · `documents.py` file → text → paragraphs, verbatim checks · `store.py`
     projects + issue chats (SQLite) · `models.py` model choice · `auth.py` Sign in with
     ChatGPT · `api.py` HTTP API · `observability.py` tracing · `main.py` app + entry point.
 - `backend/tests/` – pytest, fake models only.
@@ -28,11 +28,14 @@ or abstractions until they are needed.
 
 ## Product rules (R&R)
 
-- Every quote (review passage, highlight, paper text) is verbatim; `documents.contains` checks
-  it and the UI flags quotes that fail. Issues show their summary before the quotes.
-- The same review passage may feed several issues; `highlight` marks the part for each.
-- Editors (AE/SE) weigh more than reviewers; the author's own view adjusts the rank. Ranking is
-  computed in code (`projects.score`), weights in `config.py`.
+- Sources are WHOLE review paragraphs (`documents.paragraphs`), never cut: authors answer
+  reviews paragraph by paragraph. The extractor cites a paragraph number + a verbatim
+  `highlight`; the code fills in the paragraph and checks the highlight (`documents.contains`);
+  the UI flags highlights that fail. Issues show their summary before the quotes.
+- The same paragraph may feed several issues; `highlight` marks the part for each.
+- Issues have stable ids ("Issue 7"). There is no automatic ranking: the author ticks issues
+  to "tackle first" (own tab, in tick order) and marks them resolved.
+- Long agent work shows progress (stage, elapsed/left, issues found) in `progress`.
 - An issue chat starts empty: the author speaks first, the AI never suggests a solution before
   that. Then it judges the author's reading, gives its view, challenges, and asks what the
   author finds irrelevant or important (`agents.coach`).
@@ -78,7 +81,7 @@ through uv so `uv.lock` stays correct. Run Python as `uv run python`.
   backend.
 - **Escape everything from the API** in the web UI with `esc()` (or the safe `markdown()` for
   agent replies) before inserting it as HTML. Model output can contain anything.
-- **Background work.** Upload and notes changes schedule `projects.process` / `projects.rerank`
+- **Background work.** An upload schedules `projects.process`
   with FastAPI `BackgroundTasks`; the project's `status` tells the UI what is going on (it polls).
   Errors there set `status="error"` with a message.
 - **Streaming.** Issue chats (`POST .../issues/{id}/chat/stream`) return NDJSON events

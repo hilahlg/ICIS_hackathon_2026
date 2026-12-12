@@ -50,38 +50,53 @@ class NotesUpdate(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
-    model: str | None = None
+    model: str | None = None  # empty: the project's model
+
+
+class IssueUpdate(BaseModel):
+    focus: bool | None = None  # tackle first; None: leave as it is
+    resolved: bool | None = None
 
 
 class ProjectSummary(BaseModel):
     id: str
     title: str
-    status: str  # "extracting" | "ranking" | "ready" | "error"
+    status: str  # "extracting" | "ready" | "error"
     created_at: str
 
 
 class Source(BaseModel):
     report: str  # review label, e.g. "Reviewer 1"
     role: str  # "AE" | "SE" | "Reviewer"
-    passage: str  # verbatim passage of the report
-    highlight: str  # the part of the passage that belongs to this issue
-    verified: bool  # passage found verbatim in the report
+    paragraph: int | None = None  # number of the paragraph in the report (1 = first)
+    passage: str  # the whole paragraph of the report
+    highlight: str  # the words of the paragraph that belong to this issue
+    verified: bool  # highlight found word for word in the paragraph
 
 
 class Issue(BaseModel):
-    id: int
+    id: int  # stable: "Issue 7" stays issue 7
     title: str
     summary: str
     section: str  # one of the project's sections, or "Overarching"
     severity: int  # 1-5
     sources: list[Source]
-    paper_quote: str
-    paper_quote_verified: bool
-    author_view: str | None  # "more" | "less" | None
-    author_note: str
-    score: float = 0
-    rank: int = 0  # 1 = most important
+    resolved: bool = False
+    focused_at: str | None = None  # set when marked "tackle first"; None if not
     chat_started: bool = False
+
+
+class Progress(BaseModel):
+    """While status is "extracting"; kept afterwards (seconds = how long it took)."""
+
+    stage: int = 0  # 1-3
+    stage_label: str = ""
+    stages: int = 3
+    stage_labels: list[str] = []  # the name of each stage
+    started_at: str | None = None
+    estimate_seconds: int = 0  # predicted total duration
+    issues_found: int = 0  # so far
+    seconds: int | None = None  # actual duration, once ready
 
 
 class ReviewInfo(BaseModel):
@@ -98,6 +113,7 @@ class ProjectDetail(ProjectSummary):
     notes: str
     sections: list[str]  # tabs; "Overarching" comes in addition
     issues: list[Issue]
+    progress: Progress
 
 
 class ChatTurn(BaseModel):
@@ -162,8 +178,7 @@ def _detail(project: dict) -> ProjectDetail:
         Issue(**i, chat_started=f"{project['id']}:{i['id']}" in chats) for i in project["issues"]
     ]
     return ProjectDetail(
-        **{k: v for k, v in project.items() if k not in {"issues", "paper_text"}},
-        issues=sorted(issues, key=lambda i: i.rank),
+        **{k: v for k, v in project.items() if k not in {"issues", "paper_text"}}, issues=issues
     )
 
 
@@ -183,24 +198,25 @@ async def list_projects() -> list[ProjectSummary]:
 @router.post("/api/projects", response_model=ProjectDetail, status_code=201)
 async def create_project(req: ProjectCreate, background: BackgroundTasks) -> ProjectDetail:
     """Upload a paper and its review reports. The agent integrates them into issues in the
-    background (status "extracting" -> "ranking" -> "ready"); poll GET /api/projects/{id}."""
+    background (status "extracting" -> "ready", see `progress`); poll GET /api/projects/{id}."""
     labels = [r.label.strip() for r in req.reviews]
     if len(set(labels)) != len(labels):
         raise HTTPException(status_code=422, detail="Each review needs its own label")
     _model(req.model)  # unknown model / not signed in: fail now, not in the background
-    project_id = str(uuid.uuid4())
-    store.create_project(
-        id=project_id,
-        title=req.title.strip() or req.paper.filename,
-        status="extracting",
-        model=models.resolve(req.model),
-        paper_name=req.paper.filename,
-        paper_text=_text(req.paper),
-        reviews=[
+    project = {
+        "id": str(uuid.uuid4()),
+        "title": req.title.strip() or req.paper.filename,
+        "status": "extracting",
+        "model": models.resolve(req.model),
+        "paper_name": req.paper.filename,
+        "paper_text": _text(req.paper),
+        "reviews": [
             {"label": label, "role": r.role, "filename": r.filename, "text": _text(r)}
             for label, r in zip(labels, req.reviews, strict=True)
         ],
-    )
+    }
+    store.create_project(**project, progress=projects.new_progress(project))
+    project_id = project["id"]
     logger.info("project %s created with %d reviews", project_id, len(req.reviews))
     background.add_task(projects.process, project_id)
     return _detail(_project(project_id))
@@ -212,17 +228,22 @@ async def get_project(project_id: str) -> ProjectDetail:
 
 
 @router.put("/api/projects/{project_id}/notes", response_model=ProjectDetail)
-async def update_notes(
-    project_id: str, req: NotesUpdate, background: BackgroundTasks
-) -> ProjectDetail:
-    """The author's thoughts on the reviews. The issues are re-ranked with them (in the
-    background; if the issues are still being extracted, ranking uses them when it starts)."""
-    project = _project(project_id)
+async def update_notes(project_id: str, req: NotesUpdate) -> ProjectDetail:
+    """The author's thoughts on the reviews (the issue chats take them into account)."""
+    _project(project_id)
     store.update_project(project_id, notes=req.notes)
-    if project["status"] == "ready":
-        store.update_project(project_id, status="ranking")
-        background.add_task(projects.rerank, project_id)
     return _detail(_project(project_id))
+
+
+@router.patch("/api/projects/{project_id}/issues/{issue_id}", response_model=Issue)
+async def update_issue(project_id: str, issue_id: int, req: IssueUpdate) -> Issue:
+    """Mark an issue to tackle first (`focus`) and/or as resolved."""
+    _project(project_id)
+    issue = projects.update_issue(project_id, issue_id, focus=req.focus, resolved=req.resolved)
+    if issue is None:
+        raise HTTPException(status_code=404, detail="Issue not found")
+    chats = store.chat_ids(project_id)
+    return Issue(**issue, chat_started=f"{project_id}:{issue_id}" in chats)
 
 
 @router.delete("/api/projects/{project_id}", status_code=204)

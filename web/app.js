@@ -8,7 +8,8 @@ const API = window.BACKEND_URL;
 const MAX_FILE_MB = 10; // keep in sync with backend documents.py
 const MAX_REVIEWS = 10;
 const OVERARCHING = "Overarching";
-const BUSY = ["extracting", "ranking"];
+const FOCUS = "Tackle first"; // the tab with the issues ticked to tackle first
+const BUSY = ["extracting"];
 
 const state = {
   projects: [], // GET /api/projects
@@ -18,8 +19,9 @@ const state = {
   turns: [], // the open issue's chat
   stream: null, // the reply being streamed: { text }
   sending: false,
-  models: { default: null, models: [] },
-  model: localStorage.getItem("rnr.model") || null,
+  models: { default: null, models: [] }, // GET /api/models
+  model: localStorage.getItem("rnr.model") || null, // last model chosen for a new project
+  chatModel: null, // model chosen in the chat; null: the project's model
 };
 const $ = (sel) => document.querySelector(sel);
 
@@ -165,17 +167,6 @@ async function checkBackend() {
   }
 }
 
-function renderModels() {
-  const ids = state.models.models.map((m) => m.id);
-  if (!ids.includes(state.model)) state.model = state.models.default;
-  $("#modelSelect").innerHTML = state.models.models.map((m) =>
-    `<option value="${esc(m.id)}" ${m.id === state.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
-}
-
-$("#modelSelect").onchange = (e) => {
-  state.model = e.target.value;
-  localStorage.setItem("rnr.model", state.model);
-};
 
 // --- Sidebar: projects ---------------------------------------------------------------------
 async function loadProjects() {
@@ -234,8 +225,10 @@ function showUpload() {
     <div class="card"><h2>Start a revise &amp; resubmit</h2>
       <p class="muted">Upload your paper and the review reports (PDF, Word or text). The agent will
       integrate the reports into issues, by section of the paper. Mark the editors' (AE / SE)
-      reports: they weigh more.</p>
+      reports.</p>
       <label class="field">Title <input type="text" id="title" placeholder="Defaults to the paper's file name" /></label>
+      <label class="field" style="margin-top:10px">Model that integrates the reviews
+        <select id="modelPick" class="select">${modelOptions(state.model)}</select></label>
     </div>
     <div class="card"><h3>The paper</h3>
       <input type="file" id="paperFile" accept=".pdf,.docx,.txt,.md" /></div>
@@ -288,6 +281,8 @@ async function createProject() {
     if (!reviews.length) return toast("Add at least one review report");
     btn.disabled = true;
     btn.textContent = "Uploading...";
+    state.model = $("#modelPick").value;
+    localStorage.setItem("rnr.model", state.model);
     const project = await api("/api/projects", { method: "POST",
       body: JSON.stringify({ title: $("#title").value, model: state.model, paper, reviews }) });
     await openProject(project.id);
@@ -307,10 +302,10 @@ async function openProject(id) {
     return showUpload();
   }
   localStorage.setItem("rnr.project", id);
-  state.tab = OVERARCHING;
+  state.tab = state.project.issues.some((i) => i.focused_at) ? FOCUS : OVERARCHING;
   state.issueId = null;
   $("#crumb").textContent = state.project.title;
-  $("#main").innerHTML = `<div id="banner"></div><div id="notesBox"></div>
+  $("#main").innerHTML = `<div id="progress"></div><div id="notesBox"></div>
     <div id="tabs" class="tabs"></div>
     <div class="board"><div class="issuelist" id="issueList"></div>
       <div class="panel" id="panel"></div></div>`;
@@ -320,21 +315,59 @@ async function openProject(id) {
   poll();
 }
 
-// While the agent works, refresh every few seconds (the notes and the chat are left alone).
-function poll() {
+// While the agent works: redraw the progress every second, ask the backend every 3 seconds
+// (the notes and the chat are left alone).
+function poll(tick = 0) {
   clearTimeout(poll.timer);
   if (!state.project || !BUSY.includes(state.project.status)) return;
   poll.timer = setTimeout(async () => {
     const id = state.project?.id;
-    try {
-      const fresh = await api(`/api/projects/${encodeURIComponent(id)}`);
-      if (state.project?.id !== id) return;
-      state.project = fresh;
-      renderProject();
-      if (!BUSY.includes(fresh.status)) loadProjects();
-    } catch { /* try again */ }
-    poll();
-  }, 3000);
+    if (tick % 3 === 2) {
+      try {
+        const fresh = await api(`/api/projects/${encodeURIComponent(id)}`);
+        if (state.project?.id !== id) return;
+        state.project = fresh;
+        renderProject();
+        if (!BUSY.includes(fresh.status)) return loadProjects();
+      } catch { /* try again */ }
+    } else {
+      renderProgress();
+    }
+    poll(tick + 1);
+  }, 1000);
+}
+
+function duration(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function renderProgress() {
+  const p = state.project;
+  const box = $("#progress");
+  if (!box) return;
+  if (p.status === "error") {
+    box.innerHTML = `<div class="banner bad">Something went wrong: ${esc(p.error)}</div>`;
+    return;
+  }
+  if (p.status !== "extracting") { box.innerHTML = ""; return; }
+  const pr = p.progress;
+  const elapsed = (Date.now() - new Date(pr.started_at || p.created_at)) / 1000;
+  const estimate = pr.estimate_seconds || 180;
+  const left = estimate - elapsed;
+  const percent = pr.stage >= 3 ? 98 : Math.min(95, (elapsed / estimate) * 100);
+  const steps = pr.stage_labels.map((label, n) => {
+    const done = n + 1 < pr.stage;
+    const now = n + 1 === pr.stage;
+    return `<span class="step ${done ? "done" : now ? "now" : ""}">${done ? "✓" : n + 1}. ${esc(label)}</span>`;
+  }).join("");
+  box.innerHTML = `<div class="card progress">
+    <div class="progresshead"><strong>Stage ${pr.stage} of ${pr.stages}: ${esc(pr.stage_label)}</strong>
+      <span>${duration(elapsed)} elapsed · ${left > 0 ? `about ${duration(left)} left` : "taking longer than expected, still working"}</span></div>
+    <div class="bar"><div class="fill" style="width:${percent.toFixed(1)}%"></div></div>
+    <div class="steps">${steps}</div>
+    <p class="muted">${pr.stage >= 2 ? `<strong>${pr.issues_found}</strong> issues found so far. ` : ""}Expected total: about ${duration(estimate)}.
+      Meanwhile, write down your own thoughts on the reviews below.</p></div>`;
 }
 
 function renderNotes() {
@@ -342,11 +375,10 @@ function renderNotes() {
   const open = !p.notes || BUSY.includes(p.status) ? "open" : "";
   $("#notesBox").innerHTML = `<details class="card" ${open}>
     <summary>Your thoughts on the reviews</summary>
-    <p class="muted">Which concerns matter most to you? Which do you disagree with or find
-    minor? The agent uses this to rank the issues - your view, not the reviewers', decides
-    what you find important.</p>
+    <p class="muted">Which concerns matter most to you? Which do you disagree with or find minor?
+    The AI takes your thoughts into account in every issue chat.</p>
     <textarea id="notes" rows="6" placeholder="E.g. The sample concern of R2 is the key one. I disagree with R1 on the theory - we already discuss it in section 2...">${esc(p.notes)}</textarea>
-    <div class="row"><button class="btn primary" id="saveNotes">Save and re-rank</button></div>
+    <div class="row"><button class="btn primary" id="saveNotes">Save</button></div>
   </details>`;
   $("#saveNotes").onclick = saveNotes;
 }
@@ -355,62 +387,87 @@ async function saveNotes() {
   try {
     state.project = await api(`/api/projects/${encodeURIComponent(state.project.id)}/notes`,
       { method: "PUT", body: JSON.stringify({ notes: $("#notes").value }) });
-    toast(state.project.status === "extracting"
-      ? "Saved. The ranking will use your thoughts once the issues are ready."
-      : "Saved. Re-ranking the issues...");
-    renderProject();
-    poll();
+    toast("Saved.");
   } catch (err) {
     toast(`Could not save: ${err.message}`);
   }
 }
 
+// "Tackle first": in the order they were ticked. Section tabs: open issues first, then by
+// severity (highest first), then by ID.
 function issuesIn(tab) {
-  return state.project.issues.filter((i) => i.section === tab);
+  const issues = state.project.issues;
+  if (tab === FOCUS) {
+    return issues.filter((i) => i.focused_at).sort((a, b) => a.focused_at.localeCompare(b.focused_at));
+  }
+  return issues.filter((i) => i.section === tab)
+    .sort((a, b) => a.resolved - b.resolved || b.severity - a.severity || a.id - b.id);
+}
+
+function reportBadges(issue) {
+  return [...new Set(issue.sources.map((s) => s.report))].map((r) => {
+    const role = issue.sources.find((s) => s.report === r).role;
+    return `<span class="badge ${role === "Reviewer" ? "" : "editor"}">${esc(r)}</span>`;
+  }).join("");
 }
 
 function renderProject() {
   const p = state.project;
-  const minutes = Math.floor((Date.now() - new Date(p.created_at)) / 60000);
-  const banner = {
-    extracting: `The agent is reading the paper and the reports and integrating them into issues (working for ${minutes} min; a full paper takes about 3-8 minutes). Meanwhile, write down your own thoughts on the reviews below.`,
-    ranking: "Ranking the issues with your thoughts...",
-    error: `Something went wrong: ${p.error}`,
-  }[p.status];
-  $("#banner").innerHTML = banner
-    ? `<div class="banner ${p.status === "error" ? "bad" : ""}">${esc(banner)}</div>` : "";
-
-  const tabs = [OVERARCHING, ...p.sections];
+  renderProgress();
+  const tabs = [FOCUS, OVERARCHING, ...p.sections];
   $("#tabs").classList.toggle("hidden", !p.issues.length);
   $("#tabs").innerHTML = tabs.map((t) =>
-    `<button class="tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}">${esc(t)} (${issuesIn(t).length})</button>`).join("");
+    `<button class="tab ${t === state.tab ? "active" : ""} ${t === FOCUS ? "focus" : ""}" data-tab="${esc(t)}">${t === FOCUS ? "★ " : ""}${esc(t)} (${issuesIn(t).length})</button>`).join("");
 
   const list = issuesIn(state.tab);
+  const empty = state.tab === FOCUS
+    ? "Tick “Tackle first” on the issues you want to work on first; they collect here."
+    : p.issues.length ? "No issues in this part." : BUSY.includes(p.status) ? "Issues appear here when the agent is done." : "";
   $("#issueList").innerHTML = list.length ? list.map((i) => `
-    <button class="issue ${i.id === state.issueId ? "active" : ""}" data-issue="${i.id}">
-      <span class="rank" title="Rank ${i.rank} (score ${i.score})">${i.rank}</span>
-      <span><div class="t">${esc(i.title)}</div><div class="meta">
-        ${[...new Set(i.sources.map((s) => s.report))].map((r) => {
-          const role = i.sources.find((s) => s.report === r).role;
-          return `<span class="badge ${role === "Reviewer" ? "" : "editor"}">${esc(r)}</span>`;
-        }).join("")}
-        ${i.author_view ? `<span class="badge ${i.author_view}">you: ${i.author_view} important</span>` : ""}
-        ${i.chat_started ? '<span class="badge less">in progress</span>' : ""}
-      </div></span></button>`).join("")
-    : `<div class="empty">${p.issues.length ? "No issues in this part." : BUSY.includes(p.status) ? "Issues appear here when the agent is done." : ""}</div>`;
+    <div class="issue ${i.id === state.issueId ? "active" : ""} ${i.resolved ? "resolved" : ""}" data-issue="${i.id}">
+      <div class="issuehead"><span class="iid">Issue ${i.id}</span>
+        <label class="tick" title="Show it in the Tackle first tab"><input type="checkbox" data-focus="${i.id}" ${i.focused_at ? "checked" : ""} /> Tackle first</label></div>
+      <div class="t">${esc(i.title)}</div>
+      <div class="meta">${reportBadges(i)}
+        ${state.tab === FOCUS ? `<span class="badge">${esc(i.section)}</span>` : ""}
+        <span class="badge" title="Severity, 1 (minor) to 5 (could sink the paper)">severity ${i.severity}/5</span>
+        ${i.resolved ? '<span class="badge less">✓ resolved</span>' : i.chat_started ? '<span class="badge warn">chat started</span>' : ""}
+      </div></div>`).join("")
+    : `<div class="empty">${empty}</div>`;
   renderIssueInfo();
 }
 
 $("#main").addEventListener("click", (e) => {
+  const focus = e.target.closest("[data-focus]");
+  if (focus) return setIssue(Number(focus.dataset.focus), { focus: focus.checked });
+  if (e.target.closest(".tick")) return; // the label around the checkbox
+  const resolve = e.target.closest("[data-resolve]");
+  if (resolve) return setIssue(Number(resolve.dataset.resolve), { resolved: resolve.dataset.to === "1" });
   const tab = e.target.closest("[data-tab]");
   const issue = e.target.closest("[data-issue]");
   if (tab) { state.tab = tab.dataset.tab; renderProject(); }
   if (issue && !state.sending) openIssue(Number(issue.dataset.issue));
 });
 
+async function setIssue(id, change) {
+  try {
+    const updated = await api(`/api/projects/${encodeURIComponent(state.project.id)}/issues/${id}`,
+      { method: "PATCH", body: JSON.stringify(change) });
+    state.project.issues = state.project.issues.map((i) => (i.id === id ? updated : i));
+  } catch (err) {
+    toast(`Could not update the issue: ${err.message}`);
+  }
+  renderProject();
+}
+
 // --- Issue panel and chat ------------------------------------------------------------------
 function currentIssue() {
   return state.project?.issues.find((i) => i.id === state.issueId) || null;
+}
+
+function modelOptions(selected) {
+  return state.models.models.map((m) =>
+    `<option value="${esc(m.id)}" ${m.id === selected ? "selected" : ""}>${esc(m.label)}</option>`).join("");
 }
 
 function renderIssueInfo() {
@@ -425,26 +482,31 @@ function renderIssueInfo() {
       <div class="chat"><div class="messages" id="messages"></div>
         <form class="composer" id="composer">
           <textarea id="message" rows="3" placeholder="Your view... (Enter to send, Shift+Enter for a new line)"></textarea>
-          <button class="btn primary" type="submit" id="sendBtn">Send</button></form></div>`;
+          <div class="send"><select id="chatModel" title="Model for this chat">${modelOptions(state.chatModel || state.project.model)}</select>
+            <button class="btn primary" type="submit" id="sendBtn">Send</button></div></form></div>`;
     $("#composer").onsubmit = (e) => { e.preventDefault(); send(); };
     $("#message").onkeydown = (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     };
+    $("#chatModel").onchange = (e) => { state.chatModel = e.target.value; };
   }
-  const unverified = '<span class="badge warn" title="Not found word for word in the source - check it">not verbatim?</span>';
+  const unverified = '<span class="badge warn" title="The highlighted words were not found word for word in this paragraph - check it">not verbatim?</span>';
   $("#issueInfo").innerHTML = `
-    <h2>#${i.rank} · ${esc(i.title)}</h2>
+    <div class="issuehead"><span class="iid">Issue ${i.id}</span>
+      <span class="actions">
+        <label class="tick"><input type="checkbox" data-focus="${i.id}" ${i.focused_at ? "checked" : ""} /> Tackle first</label>
+        <button class="btn small ${i.resolved ? "" : "primary"}" data-resolve="${i.id}" data-to="${i.resolved ? 0 : 1}">${i.resolved ? "Reopen" : "✓ Resolve"}</button>
+      </span></div>
+    <h2 class="${i.resolved ? "done" : ""}">${esc(i.title)}</h2>
     <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px">
       <span class="badge">${esc(i.section)}</span><span class="badge">severity ${i.severity}/5</span>
-      <span class="badge" title="severity x source weight x your weight">score ${i.score}</span>
-      ${i.author_view ? `<span class="badge ${i.author_view}">you: ${i.author_view} important</span>` : ""}</div>
+      ${i.resolved ? '<span class="badge less">✓ resolved</span>' : ""}</div>
     <h4>Summary</h4><p class="summary">${esc(i.summary)}</p>
-    ${i.author_note ? `<p class="summary muted"><em>Your view: ${esc(i.author_note)}</em></p>` : ""}
-    <h4>What the reports say</h4>
+    <h4>What the reviews say</h4>
     ${i.sources.map((s) => `<div class="quote ${s.role === "Reviewer" ? "" : "editor"}">
-      <div class="who"><span class="badge ${s.role === "Reviewer" ? "" : "editor"}">${esc(s.report)}</span>${s.verified ? "" : unverified}</div>
-      "${highlighted(s.passage, s.highlight)}"</div>`).join("")}
-    ${i.paper_quote ? `<h4>In the paper</h4><div class="quote">"${esc(i.paper_quote)}" ${i.paper_quote_verified ? "" : unverified}</div>` : ""}`;
+      <div class="who"><span class="badge ${s.role === "Reviewer" ? "" : "editor"}">${esc(s.report)}</span>
+        ${s.paragraph ? `<span class="muted">paragraph ${s.paragraph}</span>` : ""}${s.verified ? "" : unverified}</div>
+      ${highlighted(s.passage, s.highlight)}</div>`).join("")}`;
 }
 
 async function openIssue(id) {
@@ -512,7 +574,7 @@ async function send() {
   let failure = null;
   try {
     await apiStream(`/api/projects/${encodeURIComponent(projectId)}/issues/${issueId}/chat/stream`,
-      { message, model: state.model }, (ev) => {
+      { message, model: $("#chatModel").value }, (ev) => {
         if (ev.type === "text") state.stream.text += ev.text;
         else if (ev.type === "error") failure = ev.message;
         updateStream();
@@ -566,7 +628,7 @@ async function start() {
       <a class="btn primary" href="${esc(auth.login_url)}?return_to=${back}${consent}">Sign in with ChatGPT</a></div>`;
     return;
   }
-  renderModels();
+  if (!state.models.models.some((m) => m.id === state.model)) state.model = state.models.default;
   const saved = localStorage.getItem("rnr.project");
   if (saved) await openProject(saved);
   else showUpload();

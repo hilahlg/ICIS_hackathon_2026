@@ -9,6 +9,7 @@ import binascii
 import io
 import re
 import unicodedata
+from collections import Counter
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_REVIEWS = 10
@@ -38,7 +39,7 @@ def extract_text(filename: str, data_b64: str) -> str:
         elif name.endswith(".docx"):
             from docx import Document
 
-            text = "\n".join(p.text for p in Document(io.BytesIO(data)).paragraphs)
+            text = "\n\n".join(p.text for p in Document(io.BytesIO(data)).paragraphs)
         elif name.endswith((".txt", ".md")):
             text = data.decode("utf-8")
         else:
@@ -51,6 +52,37 @@ def extract_text(filename: str, data_b64: str) -> str:
     if not text.strip():
         raise UnsupportedFileError(f"{filename}: no text found (scanned PDF?)")
     return text.strip()
+
+
+def paragraphs(text: str) -> list[str]:
+    """The paragraphs of a report, each as one line of text.
+
+    Word and text files separate paragraphs with blank lines. PDF text has none, only wrapped
+    lines: there a line clearly shorter than a full line (the end of a paragraph, a heading)
+    ends the paragraph.
+    """
+    blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
+    if len(blocks) == 1:  # no blank lines: PDF
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        # Page headers/footers repeat on every page (maybe with another page number): drop them.
+        count = Counter(re.sub(r"\d+", "#", ln) for ln in lines)
+        lines = [ln for ln in lines if count[re.sub(r"\d+", "#", ln)] < 3]
+        widths = sorted(len(ln) for ln in lines)
+        full = widths[int(len(widths) * 0.9)] if widths else 0  # a typical full line
+        blocks, current = [], []
+        for line in lines:
+            current.append(line)
+            if len(line) < 0.75 * full:
+                blocks.append("\n".join(current))
+                current = []
+        if current:
+            blocks.append("\n".join(current))
+    return [_unwrap(b) for b in blocks]
+
+
+def _unwrap(block: str) -> str:
+    """Join wrapped lines into one; a line ending in a hyphen keeps it ("non-generative")."""
+    return re.sub(r"\s*\n\s*", " ", re.sub(r"-\n", "-", block.strip()))
 
 
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-"})
