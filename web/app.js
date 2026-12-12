@@ -390,14 +390,16 @@ function renderProject() {
   const p = state.project;
   renderProgress();
   const tabs = [FOCUS, OVERARCHING, ...p.sections];
+  // Until the agent has found issues there is nothing to show but the progress.
   $("#tabs").classList.toggle("hidden", !p.issues.length);
+  $(".board").classList.toggle("hidden", !p.issues.length);
   $("#tabs").innerHTML = tabs.map((t) =>
     `<button class="tab ${t === state.tab ? "active" : ""} ${t === FOCUS ? "focus" : ""}" data-tab="${esc(t)}">${t === FOCUS ? "★ " : ""}${esc(t)} (${issuesIn(t).length})</button>`).join("");
 
   const list = issuesIn(state.tab);
   const empty = state.tab === FOCUS
     ? "Tick “Tackle first” on the issues you want to work on first; they collect here."
-    : p.issues.length ? "No issues in this part." : BUSY.includes(p.status) ? "Issues appear here when the agent is done." : "";
+    : "No issues in this part.";
   $("#issueList").innerHTML = list.length ? list.map((i) => `
     <div class="issue ${i.id === state.issueId ? "active" : ""} ${i.resolved ? "resolved" : ""}" data-issue="${i.id}">
       <div class="issuehead"><span class="iid">Issue ${i.id}</span>
