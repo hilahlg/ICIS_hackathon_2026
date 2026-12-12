@@ -5,7 +5,7 @@ import base64
 import json
 
 import pytest
-from agent_backend.agents import coach, extractor, prioritizer
+from agent_backend.agents import coach, extractor, prioritizer, prompt
 from agent_backend.main import app
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelResponse, ToolCallPart
@@ -142,6 +142,19 @@ def test_author_notes_change_the_ranking(fake_models):
     assert sample["score"] == round(4 * 1.5 * 0.7 + 0.5, 2)
 
 
+def test_agents_use_the_markdown_prompts():
+    seen = []
+
+    def answer(messages, info):
+        seen.append(info.instructions)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, EXTRACTION)])
+
+    with extractor.override(model=FunctionModel(answer)):
+        upload()
+    assert seen[0] == prompt("extractor")
+    assert "Overarching" in seen[0]  # agents.OVERARCHING, used by the code
+
+
 def test_extraction_errors_are_shown():
     def fail(messages, info):
         raise RuntimeError("model is down")
@@ -213,6 +226,7 @@ def test_issue_chat_starts_empty_and_is_saved(fake_models):
 
     # The coach sees the issue, its verbatim quotes and the paper; and the earlier turns.
     instructions = seen[0][1]
+    assert instructions.startswith(prompt("coach"))
     assert "Sample size" in instructions and '"too small"' in instructions
     assert "We surveyed 40 students." in instructions
     assert len(seen[1][0]) > len(seen[0][0])

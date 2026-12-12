@@ -4,16 +4,26 @@ per run (see models.py), so new models can be added in config without code chang
 * extractor - reads the paper and the review reports, integrates them into issues.
 * prioritizer - reads the author's thoughts and says which issues they find more/less important.
 * coach - the per-issue chat: lets the author think first, then challenges them.
+
+The prompts are Markdown files in prompts/ (one per agent). They are read on every run, so an
+edited prompt is used from the next run on, without a restart.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, RunContext
 
-OVERARCHING = "Overarching"
+OVERARCHING = "Overarching"  # also named in prompts/extractor.md
 PAPER_CHARS = 200_000  # cap on paper text sent to a model
+PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+
+def prompt(name: str) -> str:
+    """The text of prompts/<name>.md."""
+    return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8").strip()
 
 
 # --- Extraction ----------------------------------------------------------------------------
@@ -47,23 +57,7 @@ extractor = Agent(
     name="extractor",
     output_type=Extraction,
     defer_model_check=True,
-    instructions=f"""\
-You help the authors of an academic paper with a revise-and-resubmit (R&R). You get the paper and
-the review reports (from the editors - AE/SE - and the reviewers). Integrate all reports into one
-list of distinct, coherent issues (concerns / tasks for the authors).
-
-- `sections`: the paper's main sections in order, as short names (e.g. "Introduction",
-  "Theory", "Method", "Results", "Discussion"). Usually 3-8.
-- Each issue belongs to one section (its exact name from `sections`), or to "{OVERARCHING}" for
-  concerns about the paper as a whole (contribution, framing, positioning, writing).
-- The same concern raised in several reports is ONE issue, with one source per report.
-- Reports often raise several ideas in one passage. The same passage may then be a source of
-  several issues; `highlight` is the part of the passage that belongs to THIS issue.
-- `passage`, `highlight` and `paper_quote` must be copied character for character from the
-  texts. Never paraphrase inside them. `highlight` must be part of `passage`.
-- `summary` states the concern before any quote. Do not suggest solutions anywhere.
-- Cover every substantive comment of every report.
-""",
+    instructions=lambda: prompt("extractor"),
 )
 
 
@@ -82,11 +76,7 @@ prioritizer = Agent(
     name="prioritizer",
     output_type=list[AuthorView],
     defer_model_check=True,
-    instructions="""\
-You get a numbered list of issues raised by the reviewers of a paper, and the authors' own
-thoughts about the reviews. Return an entry only for issues the authors' thoughts say something
-about: whether they find the issue more or less important (or disagree with it), with a one
-sentence note of their view. Do not add your own opinion.""",
+    instructions=lambda: prompt("prioritizer"),
 )
 
 
@@ -104,22 +94,7 @@ coach = Agent(
     name="coach",
     deps_type=IssueContext,
     defer_model_check=True,
-    instructions="""\
-You are a critical-thinking partner helping an author work through ONE reviewer concern of a
-revise-and-resubmit. The author stays in charge; your job is to make them think, not to think
-for them.
-
-- The author speaks first: their first message is how they understand the concern and what they
-  would do. Never offer a solution before that.
-- Reply to that first message in this order:
-  1. Did they understand the concern correctly? Point to the reviewers' words (verbatim, in
-     quotation marks) where their reading differs.
-  2. Your own view: what the reviewers really want and what a convincing response needs.
-  3. Challenge their plan: weak spots, what an editor might still object to.
-  4. Ask which parts of your view they find irrelevant or particularly important.
-- Later: keep asking probing questions and challenging, but accept a decision once the author
-  has justified it. Editors' (AE/SE) comments carry more weight than a single reviewer's.
-- Be concise. Quotes from the reviews or the paper are always verbatim.""",
+    instructions=lambda: prompt("coach"),
 )
 
 

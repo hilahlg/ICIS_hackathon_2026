@@ -79,7 +79,8 @@ Data is stored in `~/.hackathon-agent/`, outside the repo.
 ├── start.bat               # runs backend + web UI without Docker
 ├── backend/src/agent_backend/
 │   ├── config.py           # all settings (env / .env), incl. ranking weights
-│   ├── agents.py           # extractor, prioritizer, coach (prompts + output types)
+│   ├── agents.py           # extractor, prioritizer, coach (output types)
+│   ├── prompts/*.md        # the agents' prompts, one Markdown file each
 │   ├── projects.py         # background pipeline: extract -> check quotes -> rank
 │   ├── documents.py        # uploaded files -> text; verbatim quote check
 │   ├── store.py            # SQLite: projects + issue chats
@@ -133,7 +134,9 @@ unknown project/issue, 415 unreadable file, 422 invalid request.
 ## Change things
 
 - **Colors:** `web/colors.css`.
-- **Prompts / agent behaviour:** `backend/src/agent_backend/agents.py`.
+- **Prompts:** `backend/src/agent_backend/prompts/` has one Markdown file per agent
+  (`extractor.md`, `prioritizer.md`, `coach.md`). Edits apply from the next run on, with no
+  restart. Output fields and their descriptions are in `agents.py`.
 - **Ranking weights:** `EDITOR_WEIGHT`, `REVIEWER_WEIGHT`, `AUTHOR_MORE_WEIGHT`,
   `AUTHOR_LESS_WEIGHT` in `.env`.
 - **Models:** add to `AVAILABLE_MODELS` in `.env`. For another provider:

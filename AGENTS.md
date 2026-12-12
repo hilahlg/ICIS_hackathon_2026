@@ -91,8 +91,9 @@ through uv so `uv.lock` stays correct. Run Python as `uv run python`.
   `CONVERSATIONS_DB` at a temp file.
 - **Uploads** are turned into text in `documents.py` (PDF, DOCX, TXT/MD). Keep the limits
   (`MAX_FILE_BYTES`, `MAX_REVIEWS`) in sync with `web/app.js`.
-- **Agents** live in `agents.py`. Prompts, output types (pydantic models with field
-  descriptions) and docstrings are what the model sees – write them for it.
+- **Agents** live in `agents.py`; their prompts are Markdown files in `prompts/` (one per agent,
+  read on every run). Prompts and output types (pydantic models with field descriptions) are
+  what the model sees – write them for it.
 - **Config** goes in `config.py` (`Settings`, pydantic-settings, loaded from the root `.env`).
   Document every new setting in `.env.example`. Never commit `.env`.
 - **Observability.** Use stdlib `logging.getLogger(__name__)`; it is routed into Logfire.
