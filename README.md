@@ -61,26 +61,6 @@ It structures the problem and keeps the reviewers' verbatim words in view. The a
 commits to their own view before the AI offers one, and the AI then challenges that view. The
 author stays the one who decides.
 
-### As a research instrument
-
-The tool is also an instrument for research on human-AI collaboration and on scholarly
-publishing:
-
-- **Human-AI collaboration and critical thinking.** It enables experiments on "think first,
-  then AI" designs versus "AI first" designs. Outcomes include response quality, author
-  learning, over-reliance and sense of ownership.
-- **Design science.** It is an artifact with explicit design principles: verbatim grounding,
-  human-first turn-taking, author-controlled prioritization and transparent provenance. These
-  principles can be evaluated and refined in field use.
-- **Understanding peer review.** Integrated issues across reports make it possible to study
-  reviewer agreement and overlap. They also show how editors' (AE/SE) concerns relate to
-  reviewers', and which kinds of concerns authors prioritize or resolve.
-- **Equity in publishing.** It can be used to test whether structured, critical AI support
-  narrows the gap for early-career and non-native-English authors.
-- **Process data.** The author's first thoughts, ticks, resolutions and chats are a
-  fine-grained trace of how authors work through reviews. This is a rarely observable
-  process; with consent, it could be analysed.
-
 ## Limitations
 
 - **The integration is only as good as the model.** The agent can miss a comment, merge two
